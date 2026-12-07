@@ -14,8 +14,9 @@ export interface Option { value: string; label: string; }
     <div class="select" [class.compact]="compact">
       <button type="button" class="select-trigger" role="combobox" aria-haspopup="listbox"
         [attr.aria-expanded]="open()" [attr.aria-invalid]="invalid" [disabled]="disabled"
+        [attr.aria-label]="ariaLabel || null"
         (click)="toggle()" (keydown)="onKey($event)">
-        <span [class.placeholder]="!selected()">{{ selected()?.label ?? placeholder }}</span>
+        <span class="select-value" [class.placeholder]="!selected()">{{ selected()?.label ?? placeholder }}</span>
         <app-icon name="updown" [size]="16" />
       </button>
       @if (open()) {
@@ -35,6 +36,7 @@ export interface Option { value: string; label: string; }
 export class SelectComponent implements ControlValueAccessor {
   @Input() options: Option[] = [];
   @Input() placeholder = 'Select…';
+  @Input() ariaLabel = '';
   @Input() invalid = false;
   @Input() compact = false;
   value = signal('');

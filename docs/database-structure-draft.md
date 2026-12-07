@@ -2,15 +2,16 @@
 
 ## Purpose and scope
 
-This draft expands the database ERD in the [CSC584 proposal](CSC584-Laundry-Management-System-Proposal.pdf) into a column-level data dictionary. It keeps the proposal's six main entities and clarifies their names, data types, constraints, and relationships. It adds an order status history table to retain the progress audit trail described in the proposal.
+This draft expands the database ERD in the [CSC584 proposal](CSC584-Laundry-Management-System-Proposal.pdf) into a column-level data dictionary. It keeps the proposal's main entities and clarifies their names, data types, constraints, and relationships. It adds order status history and shop locations to preserve the progress audit trail and support location-based reporting.
 
-The schema has been applied to the local MySQL 8.0.30 server on port 3307 in the `laundry_db` database. Its versioned SQL source is `src/main/resources/db/migration/V1__create_laundry_schema.sql`. The migration is not run automatically when the Java application starts.
+The initial schema has been applied to the local MySQL 8.0.30 server on port 3307 in the `laundry_db` database. Its versioned SQL source is `src/main/resources/db/migration/V1__create_laundry_schema.sql`; later schema changes are additive migrations in the same directory. Migrations are not run automatically when the Java application starts.
 
 ## Relationship overview
 
 ```mermaid
 erDiagram
     CUSTOMERS ||--o{ ORDERS : places
+    SHOP_LOCATIONS ||--o{ ORDERS : handles
     EMPLOYEES o|--o{ ORDERS : handles
     ORDERS ||--|{ ORDER_DETAILS : contains
     SERVICES ||--o{ ORDER_DETAILS : prices
@@ -19,7 +20,7 @@ erDiagram
     EMPLOYEES o|--o{ ORDER_STATUS_HISTORY : changes
 ```
 
-An order belongs to one customer. It can be created before an employee is assigned, so `employee_id` is nullable until staff takes responsibility. Each order has one or more order details and can have zero or one full payment. The unique payment-to-order constraint prevents a second payment record for the same order.
+An order belongs to one customer and one shop location. The location records where the order is handled, allowing reports to group revenue and workflow by branch. Existing orders are assigned to a neutral `Main branch` record by migration `V7`; replace its address and contact details with the real shop information. An order can be created before an employee is assigned, so `employee_id` is nullable until staff takes responsibility. Each order has one or more order details and can have zero or one full payment. The unique payment-to-order constraint prevents a second payment record for the same order.
 
 ## Naming changes from the proposal ERD
 
@@ -31,6 +32,7 @@ An order belongs to one customer. It can be created before an employee is assign
 | `PAYMENT` | `payments` | Uses the same plural naming pattern and supports zero or one payment per order. |
 | `Table` | `order_details` | Replaces the generic ERD name with the role of the table. `order_items` would also be a valid name. |
 | `SERVICES` | `services` | Retained with an explicit billing unit. |
+| — | `shop_locations` | Adds a shop/branch entity so orders and reports can be scoped to a real location. |
 
 ## Table definitions
 
@@ -81,6 +83,24 @@ The current catalogue of laundry services. A service has one billing unit.
 | `created_at` | `TIMESTAMP` | Not null, default current timestamp | Record creation time. |
 | `updated_at` | `TIMESTAMP` | Not null, auto-updated | Last catalogue change time. |
 
+### `shop_locations`
+
+One row for each physical shop or branch. Keep a stable location code so application references do not depend on editable display names.
+
+| Column | MySQL type | Key and rules | Description |
+| --- | --- | --- | --- |
+| `location_id` | `INT UNSIGNED` | Primary key, auto increment | Internal location identifier. |
+| `location_code` | `VARCHAR(24)` | Not null, unique | Stable code such as `MAIN`; use this for seeded/default location lookup. |
+| `location_name` | `VARCHAR(120)` | Not null | Name shown in location selectors and reports. |
+| `address_line` | `VARCHAR(255)` | Nullable | Street address. |
+| `city` | `VARCHAR(100)` | Nullable | City or town. |
+| `state` | `VARCHAR(100)` | Nullable | State or region. |
+| `postcode` | `VARCHAR(20)` | Nullable | Postal code, stored as text to preserve leading zeroes. |
+| `contact_number` | `VARCHAR(30)` | Nullable | Branch contact number. |
+| `is_active` | `BOOLEAN` | Not null, default `TRUE` | Inactive locations remain available in historical order records. |
+| `created_at` | `TIMESTAMP` | Not null, default current timestamp | Record creation time. |
+| `updated_at` | `TIMESTAMP` | Not null, auto-updated | Last location update time. |
+
 ### `orders`
 
 One row per customer order. Workflow status is stored here; payment is represented separately in `payments`.
@@ -88,6 +108,7 @@ One row per customer order. Workflow status is stored here; payment is represent
 | Column | MySQL type | Key and rules | Description |
 | --- | --- | --- | --- |
 | `order_id` | `INT UNSIGNED` | Primary key, auto increment | Internal order identifier. |
+| `location_id` | `INT UNSIGNED` | Not null, foreign key to `shop_locations.location_id` | Branch responsible for this order; captured on the order so historical reports stay attributable. |
 | `order_reference` | `VARCHAR(24)` | Not null, unique | Human-readable order reference shown in the UI. |
 | `customer_id` | `INT UNSIGNED` | Not null, foreign key to `customers.customer_id` | Customer who owns the order. |
 | `employee_id` | `INT UNSIGNED` | Nullable, foreign key to `employees.employee_id` | Staff member currently responsible for the order. |
@@ -151,6 +172,7 @@ One row for each order status change. This is an added table to preserve the ord
 
 | Relationship | Cardinality | Integrity rule |
 | --- | --- | --- |
+| `shop_locations` to `orders` | One location to many orders | Keep locations referenced by orders; deactivate instead of deleting. |
 | `customers` to `orders` | One customer to many orders | Do not delete a customer with order history; set `is_active = FALSE` instead. |
 | `employees` to `orders` | One employee to many assigned orders | Employee assignment may be null until staff takes the order. Do not delete employees referenced by orders. |
 | `orders` to `order_details` | One order to one or more details | Create or update the order and all of its details in one database transaction. |
@@ -158,8 +180,8 @@ One row for each order status change. This is an added table to preserve the ord
 | `orders` to `payments` | One order to zero or one full payment | A unique `payments.order_id` prevents duplicate settlement records. |
 | `orders` to `order_status_history` | One order to many status changes | Insert the history row in the same transaction as each status update. |
 
-Use `DECIMAL`, not floating-point types, for money. Use foreign keys with restrictive deletion for customers, employees, services, and orders. Add indexes for `orders(customer_id, order_date)`, `orders(status, due_at)`, and `order_status_history(order_id, changed_at)` in addition to the primary and unique keys.
+Use `DECIMAL`, not floating-point types, for money. Use foreign keys with restrictive deletion for customers, employees, services, locations, and orders. Add indexes for `orders(customer_id, order_date)`, `orders(location_id, order_date)`, `orders(status, due_at)`, and `order_status_history(order_id, changed_at)` in addition to the primary and unique keys.
 
 ## Implementation alignment
 
-Java customer registration now uses `customers(full_name, contact_number, date_of_birth, email, password_hash)`. Passwords are stored as salted PBKDF2-SHA256 hashes. `V2__seed_demo_data.sql` supplies sample customers, employees (including the four project administrators), and service catalog entries. The Angular authentication screens still use mock data and are not connected to the Java backend.
+Java customer registration now uses `customers(full_name, contact_number, date_of_birth, email, password_hash)`. Passwords are stored as salted PBKDF2-SHA256 hashes. `V2__seed_demo_data.sql` supplies sample customers, employees (including the four project administrators), and service catalog entries. `V7__add_shop_locations.sql` creates the location table and safely associates all previously saved orders with the seeded `MAIN` location. Add the actual shop address and contact details to that location before using location reports operationally.

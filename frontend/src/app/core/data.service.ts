@@ -11,9 +11,10 @@ export const stageLabel = (k: Stage) => STAGES.find(s => s.key === k)?.label ?? 
 export const stageBadge = (k: Stage) =>
   ({ received: 'badge-secondary', washing: 'badge-info', drying: 'badge-info', ironing: 'badge-warning', ready: 'badge-success', collected: 'badge-success', cancelled: 'badge-secondary' })[k];
 
-export interface Order { id: string; customer: string; service: string; items: number; stage: Stage; due: string | null; total: number; paymentMethod: string | null; amountPaid: number | null; }
+export interface Order { id: string; locationId: number; location: string; customer: string; service: string; items: number; stage: Stage; due: string | null; total: number; paymentMethod: string | null; amountPaid: number | null; }
 export interface User { id: string; name: string; email: string; role: 'admin' | 'staff' | 'customer'; status: 'active' | 'inactive'; joined: string; orders: number; }
 export interface ServiceItem { id: string; name: string; desc: string | null; unit: string; unitLabel: string; price: number; turnaround: string; }
+export interface ShopLocation { id: number; code: string; name: string; addressLine: string | null; city: string | null; state: string | null; postcode: string | null; contactNumber: string | null; active: boolean; }
 
 @Injectable({ providedIn: 'root' })
 export class DataService {
@@ -22,12 +23,15 @@ export class DataService {
   readonly orders = signal<Order[]>([]);
   readonly services = signal<ServiceItem[]>([]);
   readonly users = signal<User[]>([]);
+  readonly locations = signal<ShopLocation[]>([]);
   readonly ordersLoading = signal(true);
   readonly servicesLoading = signal(true);
   readonly usersLoading = signal(true);
+  readonly locationsLoading = signal(true);
   readonly ordersError = signal(false);
   readonly servicesError = signal(false);
   readonly usersError = signal(false);
+  readonly locationsError = signal(false);
 
   readonly openCount = computed(() => this.orders().filter(o => o.stage !== 'ready' && o.stage !== 'collected' && o.stage !== 'cancelled').length);
   readonly dueToday = computed(() => {
@@ -41,6 +45,7 @@ export class DataService {
     this.refreshUsers();
     this.refreshServices();
     this.refreshOrders();
+    this.refreshLocations();
   }
 
   refreshUsers() {
@@ -53,6 +58,10 @@ export class DataService {
 
   refreshOrders() {
     this.load('/api/orders', this.orders, this.ordersLoading, this.ordersError, 'Could not load orders.');
+  }
+
+  refreshLocations() {
+    this.load('/api/locations', this.locations, this.locationsLoading, this.locationsError, 'Could not load shop locations.');
   }
 
   myOrders(email: string) {

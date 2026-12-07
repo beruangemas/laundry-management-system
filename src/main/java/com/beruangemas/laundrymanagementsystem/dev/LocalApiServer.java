@@ -3,6 +3,7 @@ package com.beruangemas.laundrymanagementsystem.dev;
 import com.beruangemas.laundrymanagementsystem.dto.LoginRequest;
 import com.beruangemas.laundrymanagementsystem.service.AuthenticationService;
 import com.beruangemas.laundrymanagementsystem.service.OrderService;
+import com.beruangemas.laundrymanagementsystem.service.ShopLocationService;
 import com.beruangemas.laundrymanagementsystem.service.ServiceCatalogService;
 import com.beruangemas.laundrymanagementsystem.service.UserDirectoryService;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -29,6 +30,7 @@ public final class LocalApiServer {
     private final UserDirectoryService users = new UserDirectoryService();
     private final ServiceCatalogService services = new ServiceCatalogService();
     private final OrderService orders = new OrderService();
+    private final ShopLocationService locations = new ShopLocationService();
 
     private LocalApiServer() { }
 
@@ -72,6 +74,7 @@ public final class LocalApiServer {
                 case "/api/auth/login" -> login(exchange);
                 case "/api/users" -> get(exchange, users.findAll());
                 case "/api/services" -> get(exchange, services.findActive());
+                case "/api/locations" -> get(exchange, locations.findAll());
                 case "/api/orders" -> get(exchange, orders.findAll());
                 default -> write(exchange, 404, Map.of("message", "API route not found."));
             }

@@ -16,8 +16,9 @@ In TiDB's SQL editor or a MySQL client, apply only:
 
 1. `src/main/resources/db/migration/V1__create_laundry_schema.sql`
 2. `src/main/resources/db/migration/V6__add_order_payment_methods.sql`
+3. `src/main/resources/db/migration/V7__add_shop_locations.sql`
 
-V1 creates the database and base tables; V6 adds the current order payment-method column. Skip V2–V5 because they seed demo and student records. Keep a local backup of any data you later add.
+V1 creates the database and base tables; V6 adds the order payment-method column; V7 creates the `MAIN` shop location and adds the required location reference to orders. Skip V2–V5 because they seed demo and student records. Update the `MAIN` row with the real shop address and contact details. Keep a local backup of any data you later add.
 
 ## 2. Deploy the free web service
 
@@ -30,7 +31,7 @@ V1 creates the database and base tables; V6 adds the current order payment-metho
    ```
 
 4. Start the deploy and wait for `/ui/` to pass its health check. The application URL serves the Angular UI and API from the same Tomcat context, so no cross-origin configuration is needed.
-5. Check `<app-url>/api/services`, `<app-url>/api/users`, and `<app-url>/api/orders`. With only V1 and V6 applied, the services, users, and orders tables are empty until you add data.
+5. Check `<app-url>/api/services`, `<app-url>/api/locations`, `<app-url>/api/users`, and `<app-url>/api/orders`. With only V1, V6, and V7 applied, the services, users, and orders tables are empty until you add data; the `MAIN` location is available for report selection.
 
 ## Free-tier limits
 

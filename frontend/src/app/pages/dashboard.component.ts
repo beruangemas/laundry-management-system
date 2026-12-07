@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
@@ -6,13 +6,14 @@ import { DataService, Order, STAGES, stageLabel } from '../core/data.service';
 import { CountUpDirective } from '../ui/count-up.directive';
 import { DatePickerComponent } from '../ui/date-picker.component';
 import { IconComponent } from '../ui/icon.component';
+import { Option, SelectComponent } from '../ui/select.component';
 
 const CUSTOMER_ORDERS_PER_PAGE = 5;
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [FormsModule, RouterLink, IconComponent, CountUpDirective, DatePickerComponent],
+  imports: [FormsModule, RouterLink, IconComponent, CountUpDirective, DatePickerComponent, SelectComponent],
   template: `
     <!-- Greeting row (shared) -->
     <div class="hero">
@@ -28,30 +29,31 @@ const CUSTOMER_ORDERS_PER_PAGE = 5;
     @if (data.ordersLoading()) { <p class="muted small" role="status">Loading orders from the database…</p> }
     @if (data.ordersError()) { <p class="field-error" role="alert">Could not load orders. <button class="link-orange" (click)="data.refreshOrders()">Retry</button></p> }
     @if (admin() && data.usersError()) { <p class="field-error" role="alert">Could not load employee totals. <button class="link-orange" (click)="data.refreshUsers()">Retry</button></p> }
+    @if (admin() && data.locationsError()) { <p class="field-error" role="alert">Could not load shop locations. <button class="link-orange" (click)="data.refreshLocations()">Retry</button></p> }
 
     @if (admin()) {
       <!-- ================= ADMIN ================= -->
       <div class="bento">
         <div class="tile c5" style="--i:0">
-          <div class="row-between">
+          <div class="location-header">
             <span class="dots-2"><i></i><i></i></span>
-            <span class="chip-static">Shop overview</span>
+            <ui-select class="location-select" [compact]="true" [options]="locationOptions()" [(ngModel)]="selectedLocationId" ariaLabel="Report location" />
           </div>
-          <div class="acct-title">Laundry overview</div>
-          <p class="muted small">{{ data.openCount() }} active orders recorded</p>
+          <div class="acct-title">{{ selectedLocationName() }}</div>
+          <p class="muted small">{{ reportOpenCount() }} active orders recorded</p>
           <div class="row-gap" style="margin:.9rem 0 .75rem">
             <a class="btn btn-dark btn-pill" routerLink="/users" [queryParams]="{add: 1}">Add user</a>
             <a class="btn btn-outline btn-pill" routerLink="/users">Users</a>
           </div>
-          <div class="row-between small"><span class="muted">Active employees <b class="fg">{{ activeEmployees() }}</b></span><a class="link-orange" routerLink="/users">Manage</a></div>
+          <div class="row-between small"><span class="muted">Employees (all locations) <b class="fg">{{ activeEmployees() }}</b></span><a class="link-orange" routerLink="/users">Manage</a></div>
         </div>
 
-        <div class="tile c4" style="--i:1">
+        <div class="tile c4 order-overview-tile" style="--i:1">
           <div class="row-between"><span class="muted">Recorded order value</span></div>
-          <div class="big">RM <span [countUp]="data.totalRevenue()" [decimals]="2"></span></div>
+          <div class="big">RM <span [countUp]="reportRevenue()" [decimals]="2"></span></div>
           <div class="row-between" style="margin-top:.6rem"><span class="muted">Orders in database</span></div>
-          <div class="big sm"><span [countUp]="data.orders().length"></span></div>
-          <a class="link-orange small" routerLink="/users">View full analytics <app-icon name="arrow-right" [size]="12" /></a>
+          <div class="big order-count"><span [countUp]="reportOrders().length"></span></div>
+          <a class="link-orange small order-analytics" routerLink="/users">View full analytics <app-icon name="arrow-right" [size]="12" /></a>
         </div>
 
         <div class="tile c3 center-tile" style="--i:2">
@@ -62,26 +64,30 @@ const CUSTOMER_ORDERS_PER_PAGE = 5;
 
         <div class="tile c4" style="--i:3">
           <div class="row-between"><b>Order records</b><span class="muted small">All time</span></div>
-          <div class="kv"><span>Open orders</span><b>{{ data.openCount() }}</b></div>
+          <div class="kv"><span>Open orders</span><b>{{ reportOpenCount() }}</b></div>
           <div class="kv"><span>Ready for pickup</span><b>{{ stageN('ready') }}</b></div>
           <div class="kv"><span>Collected</span><b>{{ stageN('collected') }}</b></div>
-          <div class="row-between small muted" style="margin-top:.5rem"><span></span><span>{{ data.orders().length }} orders in database</span></div>
+          <div class="row-between small muted" style="margin-top:.5rem"><span></span><span>{{ reportOrders().length }} orders in database</span></div>
         </div>
 
         <div class="tile c3 center-tile" style="--i:4">
           <span class="lock-circle"><app-icon name="shirt" [size]="18" /></span>
-          <b>{{ data.openCount() }} open orders</b>
+          <b>{{ reportOpenCount() }} open orders</b>
           <p class="muted small">Orders not yet ready for pickup.</p>
         </div>
 
-        <div class="tile c5" style="--i:5">
+        <div class="tile c5 revenue-summary-tile" style="--i:5">
           <div class="row-between">
             <span class="icon-tint"><app-icon name="trend" [size]="16" /></span>
             <button class="icon-plain" aria-label="More"><app-icon name="more" /></button>
           </div>
-          <div class="big">RM <span [countUp]="data.totalRevenue()" [decimals]="2"></span></div>
-          <svg class="spark" viewBox="0 0 200 56" preserveAspectRatio="none" aria-hidden="true"><path [attr.d]="orderValuePath()" pathLength="1" /></svg>
-          <div class="row-between small"><span><b>Services</b> <span class="muted">{{ data.services().length }} active in catalog</span></span></div>
+          <div class="big">RM <span [countUp]="reportRevenue()" [decimals]="2"></span></div>
+          @if (data.ordersLoading()) {
+            <div class="spark-loading" aria-hidden="true"><i></i></div>
+          } @else {
+            <svg class="spark" viewBox="0 0 200 56" preserveAspectRatio="none" aria-hidden="true"><path [attr.d]="orderValuePath()" /></svg>
+          }
+          <div class="row-between small services-summary"><span><b>Services</b> <span class="muted">{{ data.services().length }} active in catalog</span></span></div>
         </div>
       </div>
 
@@ -89,16 +95,16 @@ const CUSTOMER_ORDERS_PER_PAGE = 5;
       <section class="panel-dark">
         <div class="pd-left">
           <span class="pd-kicker"><span class="pd-dot"></span> ORDER STATUS SUMMARY</span>
-          <h2>{{ data.orders().length }} orders loaded from the database</h2>
+          <h2>{{ reportOrders().length }} orders loaded for {{ selectedLocationName() }}</h2>
           <p>Delivery punctuality is not recorded in the current database schema.</p>
           <div class="pd-nums">
-            <div><b>{{ data.openCount() }}</b><small>open</small></div><div><b>{{ stageN('ready') }}</b><small>ready</small></div><div><b>{{ stageN('received') }}</b><small>received</small></div>
+            <div><b>{{ reportOpenCount() }}</b><small>open</small></div><div><b>{{ stageN('ready') }}</b><small>ready</small></div><div><b>{{ stageN('received') }}</b><small>received</small></div>
           </div>
         </div>
         <div class="pd-right">
           <div class="pd-legend"><span>ONE SQUARE PER ORDER</span><span><i class="sq-key"></i>Saved order <i class="sq-key red"></i>Cancelled</span></div>
           <div class="squares" role="list" aria-label="Saved orders colored by current status">
-            @for (o of data.orders(); track o.id; let i = $index) {
+            @for (o of reportOrders(); track o.id; let i = $index) {
               <i role="listitem" [class.cancelled]="o.stage === 'cancelled'" [style.--i]="i" [title]="o.id + ' · ' + label(o.stage)" [attr.aria-label]="o.id + ', ' + label(o.stage)"></i>
             }
           </div>
@@ -129,10 +135,10 @@ const CUSTOMER_ORDERS_PER_PAGE = 5;
           </div>
           <div class="mgr">
             <div class="mgr-stat">
-              <b class="big"><span [countUp]="data.orders().length"></span></b>
+              <b class="big"><span [countUp]="reportOrders().length"></span></b>
               <span class="muted small">orders in your shop</span>
               <div class="mini-bars">
-                @for (s of data.stageCounts(); track s.key; let i = $index) { <i [style.height.%]="s.n / maxStage() * 100" [style.animation-delay.ms]="i * 70" [title]="s.label + ': ' + s.n"></i> }
+                @for (s of reportStageCounts(); track s.key; let i = $index) { <i [style.height.%]="s.n / maxStage() * 100" [style.animation-delay.ms]="i * 70" [title]="s.label + ': ' + s.n"></i> }
               </div>
             </div>
             <div class="mgr-list">
@@ -159,7 +165,7 @@ const CUSTOMER_ORDERS_PER_PAGE = 5;
         <div class="tile c5" style="--i:2">
           <div class="row-between"><span></span><button class="icon-plain" aria-label="More"><app-icon name="more" /></button></div>
           <div class="kv"><span>Ready for pickup</span><b><span [countUp]="stageN('ready')"></span></b></div>
-          <div class="kv"><span>Due today</span><b><span [countUp]="data.dueToday()"></span></b></div>
+          <div class="kv"><span>Due today</span><b><span [countUp]="reportDueToday()"></span></b></div>
           <div class="kv"><span>Cancelled orders</span><b><span [countUp]="stageN('cancelled')"></span></b></div>
         </div>
       </div>
@@ -274,6 +280,15 @@ const CUSTOMER_ORDERS_PER_PAGE = 5;
     }
     :host .bubbles { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: .8rem; height: auto; min-height: 150px; }
     :host .customer-detail-bento { align-items: start; }
+    :host .location-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 58%); align-items: center; gap: .75rem; width: 100%; min-width: 0; }
+    :host .location-header .dots-2 { grid-column: 1; }
+    :host .location-select { display: block; grid-column: 2; justify-self: stretch; width: 100%; min-width: 0; }
+    :host .revenue-summary-tile { display: flex; flex-direction: column; min-width: 0; }
+    :host .revenue-summary-tile .spark { display: block; flex: 1 0 4rem; align-self: stretch; width: 100%; min-width: 0; }
+    :host .revenue-summary-tile .services-summary { margin-top: auto; }
+    :host .order-overview-tile { display: flex; flex-direction: column; min-width: 0; }
+    :host .order-overview-tile .order-count { margin: .15rem 0 .5rem; font-size: 2.7rem; line-height: 1; }
+    :host .order-overview-tile .order-analytics { width: fit-content; margin-top: auto; padding-top: .75rem; }
     :host .order-pagination { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding-top: .75rem; margin-top: .25rem; border-top: 1px solid var(--border); }
     :host .order-link { color: inherit; text-decoration: none; }
     @media (max-width: 520px) {
@@ -292,6 +307,33 @@ export class DashboardComponent {
   dashboardDate = this.now.toISOString().slice(0, 10);
 
   tab = signal<'all' | 'ready' | 'progress'>('all'); oq = signal('');
+  selectedLocationId = signal('all');
+  locationOptions = computed<Option[]>(() => [
+    { value: 'all', label: 'All locations' },
+    ...this.data.locations().map(location => ({ value: String(location.id), label: location.active ? location.name : `${location.name} (inactive)` })),
+  ]);
+  selectedLocationName = computed(() => {
+    const selected = this.selectedLocationId();
+    return selected === 'all'
+      ? 'All locations'
+      : this.data.locations().find(location => String(location.id) === selected)?.name ?? 'Laundry overview';
+  });
+  reportOrders = computed(() => {
+    const selected = this.selectedLocationId();
+    return selected === 'all'
+      ? this.data.orders()
+      : this.data.orders().filter(order => order.locationId === Number(selected));
+  });
+  reportOpenCount = computed(() => this.reportOrders().filter(order => !['ready', 'collected', 'cancelled'].includes(order.stage)).length);
+  reportRevenue = computed(() => this.reportOrders().reduce((total, order) => total + order.total, 0));
+  reportStageCounts = computed(() => STAGES.map(stage => ({
+    ...stage,
+    n: this.reportOrders().filter(order => order.stage === stage.key).length,
+  })));
+  reportDueToday = computed(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    return this.reportOrders().filter(order => order.due === today && !['ready', 'collected', 'cancelled'].includes(order.stage)).length;
+  });
 
   admin = computed(() => this.auth.user()?.role === 'admin');
   firstName = computed(() => (this.auth.user()?.name ?? '').split(' ')[0]);
@@ -299,15 +341,15 @@ export class DashboardComponent {
     const names = (this.auth.user()?.name ?? '').trim().split(/\s+/).filter(Boolean);
     return names.length > 1 ? names[1] : names[0] ?? '';
   });
-  maxStage = computed(() => Math.max(1, ...this.data.stageCounts().map(s => s.n)));
-  stageN = (k: string) => this.data.orders().filter(o => o.stage === k).length;
+  maxStage = computed(() => Math.max(1, ...this.reportStageCounts().map(s => s.n)));
+  stageN = (k: string) => this.reportOrders().filter(o => o.stage === k).length;
   activeEmployees = computed(() => {
     const employees = this.data.users().filter(user => user.role === 'admin' || user.role === 'staff');
     return `${employees.filter(user => user.status === 'active').length}/${employees.length}`;
   });
   serviceBreakdown = computed(() => {
     const totals = new Map<string, number>();
-    for (const order of this.data.orders()) {
+    for (const order of this.reportOrders()) {
       for (const service of order.service.split(',').map(name => name.trim()).filter(Boolean)) {
         totals.set(service, (totals.get(service) ?? 0) + 1);
       }
@@ -325,7 +367,7 @@ export class DashboardComponent {
   });
   managed = computed(() => {
     const q = this.oq().toLowerCase().trim();
-    return this.data.orders().filter(o =>
+    return this.reportOrders().filter(o =>
       (this.tab() === 'all' || (this.tab() === 'ready' ? o.stage === 'ready' : !['ready', 'collected', 'cancelled'].includes(o.stage) && o.stage === 'received')) &&
       (!q || (o.id + o.customer + o.service).toLowerCase().includes(q))).slice(0, 6);
   });
@@ -346,9 +388,20 @@ export class DashboardComponent {
   progressN = computed(() => this.mine().filter(o => !['ready', 'collected', 'cancelled'].includes(o.stage)).length);
   readyN = computed(() => this.mine().filter(o => o.stage === 'ready').length);
   completedN = computed(() => this.mine().filter(o => o.stage === 'collected').length);
-  orderValuePath = computed(() => valueSparkline(this.data.orders().map(order => order.total).reverse()));
+  orderValuePath = computed(() => valueSparkline(this.reportOrders().map(order => order.total).reverse()));
   customerValuePath = computed(() => valueSparkline(this.mine().map(order => order.total).reverse()));
 
+  private locationDefaultApplied = false;
+
+  constructor() {
+    effect(() => {
+      const locations = this.data.locations();
+      if (!this.locationDefaultApplied && locations.length) {
+        this.locationDefaultApplied = true;
+        this.selectedLocationId.set(String(locations[0].id));
+      }
+    });
+  }
 }
 
 function valueSparkline(values: number[], width = 200, height = 56): string {
