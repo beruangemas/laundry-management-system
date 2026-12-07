@@ -1,8 +1,8 @@
 package com.beruangemas.laundrymanagementsystem.controller;
 
-import com.beruangemas.laundrymanagementsystem.dao.CustomerDAO;
-import com.beruangemas.laundrymanagementsystem.model.Customer;
-
+import com.beruangemas.laundrymanagementsystem.dto.CustomerRegistrationRequest;
+import com.beruangemas.laundrymanagementsystem.service.CustomerService;
+import com.beruangemas.laundrymanagementsystem.service.CustomerService.RegistrationResult;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -10,64 +10,99 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.security.GeneralSecurityException;
+import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Locale;
 
 @WebServlet("/register")
-public class RegisterServlet extends HttpServlet{
+public class RegisterServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
-    private CustomerDAO customerDAO;
+    private CustomerService customerService;
 
     @Override
     public void init() {
-        customerDAO = new CustomerDAO();
+        customerService = new CustomerService();
     }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
-        throws ServletException, IOException {
-        //direct GET requests to the registration form
-        request.getRequestDispatcher("register.jsp").forward(request, response);
+            throws ServletException, IOException {
+        request.getRequestDispatcher("/WEB-INF/views/register.jsp").forward(request, response);
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
-        throws ServletException, IOException {
+            throws ServletException, IOException {
+        request.setCharacterEncoding("UTF-8");
 
-        //extract request parameters
-        String name = request.getParameter("name");
-        String contactNumber = request.getParameter("contactNumber");
-        String dobStr = request.getParameter("dob");
-        String email = request.getParameter("email");
+        String fullName = trim(request.getParameter("name"));
+        String contactNumber = trim(request.getParameter("contactNumber"));
+        String dateOfBirthValue = trim(request.getParameter("dob"));
+        String email = trim(request.getParameter("email")).toLowerCase(Locale.ROOT);
         String password = request.getParameter("password");
 
-        //server-side validation
-        if (name == null || email == null || password == null || dobStr == null || name.trim().isEmpty() ||
-            email.trim().isEmpty() || password.trim().isEmpty()) {
-            request.setAttribute("errorMessage", "All fields are required.");
-            request.getRequestDispatcher("register.jsp").forward(request, response);
+        if (fullName.isEmpty() || contactNumber.isEmpty() || dateOfBirthValue.isEmpty()
+                || email.isEmpty() || password == null || password.isBlank()) {
+            showError(request, response, "Complete all fields to create your account.");
             return;
         }
 
-        //check duplicate email
-        if (customerDAO.isEmailRegistered(email.trim())) {
-            request.setAttribute("errorMessage", "This email is already registered. Please login or use different email.");
-            request.getRequestDispatcher("register.jsp").forward(request, response);
+        if (fullName.length() > 120 || contactNumber.length() > 30 || email.length() > 254
+                || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            showError(request, response, "Check the name, phone number, and email address.");
             return;
         }
 
-        //construct the Model object
-        LocalDate dob = LocalDate.parse(dobStr);
-        Customer newCustomer = new Customer(name.trim(), contactNumber.trim(), dob, email.trim(), password.trim());
-
-        // delegate persistence to DAO
-        boolean isSuccess = customerDAO.registerCustomer(newCustomer);
-
-        if (isSuccess) {
-            //redirect to index.jsp
-            response.sendRedirect("index.jsp?registered=true");
-        } else {
-            request.setAttribute("errorMessage", "System error: Unable to save account. Try again later.");
-            request.getRequestDispatcher("register.jsp").forward(request, response);
+        if (password.length() < 8 || password.length() > 200) {
+            showError(request, response, "Use a password between 8 and 200 characters.");
+            return;
         }
+
+        final LocalDate dateOfBirth;
+        try {
+            dateOfBirth = LocalDate.parse(dateOfBirthValue);
+            if (dateOfBirth.isAfter(LocalDate.now())) {
+                showError(request, response, "Date of birth cannot be in the future.");
+                return;
+            }
+        } catch (DateTimeParseException exception) {
+            showError(request, response, "Enter a valid date of birth.");
+            return;
+        }
+
+        try {
+            CustomerRegistrationRequest registration = new CustomerRegistrationRequest(
+                    fullName, contactNumber, dateOfBirth, email, password);
+            RegistrationResult result = customerService.register(registration);
+            switch (result) {
+                case CREATED -> response.sendRedirect(request.getContextPath() + "/?registered=1");
+                case EMAIL_ALREADY_REGISTERED -> showError(request, response,
+                        "This email is already registered. Sign in or use another email.");
+                case NOT_CREATED -> showError(request, response,
+                        "Unable to create your account right now. Please try again.");
+            }
+        } catch (SQLException exception) {
+            if ("23000".equals(exception.getSQLState())) {
+                showError(request, response, "This email is already registered. Sign in or use another email.");
+            } else {
+                getServletContext().log("Could not register customer", exception);
+                showError(request, response, "Unable to create your account right now. Please try again.");
+            }
+        } catch (GeneralSecurityException exception) {
+            getServletContext().log("Could not hash customer password", exception);
+            showError(request, response, "Unable to create your account right now. Please try again.");
+        }
+    }
+
+    private void showError(HttpServletRequest request, HttpServletResponse response, String message)
+            throws ServletException, IOException {
+        request.setAttribute("errorMessage", message);
+        request.getRequestDispatcher("/WEB-INF/views/register.jsp").forward(request, response);
+    }
+
+    private static String trim(String value) {
+        return value == null ? "" : value.trim();
     }
 }

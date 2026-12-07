@@ -1,0 +1,35 @@
+name: Build application
+
+on:
+  push:
+    branches: [main, najmuddin]
+  pull_request:
+    branches: [main, najmuddin]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      - name: Build Angular frontend
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - name: Build Java WAR
+        run: ./mvnw --batch-mode verify

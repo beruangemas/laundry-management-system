@@ -2,49 +2,53 @@ package com.beruangemas.laundrymanagementsystem.model;
 
 import java.io.Serializable;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 public class Customer implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    private int customerID;
-    private String name;
+    private int customerId;
+    private String fullName;
     private String contactNumber;
     private LocalDate dateOfBirth;
-    private LocalDate joinedDate;
-    private String custEmail;
-    private String custPassword;
+    private LocalDateTime joinedAt;
+    private String email;
+    private String passwordHash;
+    private boolean active;
 
-    //no argument constructor
-    public Customer () {}
-
-    //parameterized constructor for registration
-    public Customer(String name, String contactNumber, LocalDate dateOfBirth, String custEmail, String custPassword){
-        this.name = name;
-        this.contactNumber = contactNumber;
-        this.dateOfBirth = dateOfBirth;
-        this.custEmail = custEmail;
-        this.custPassword = custPassword;
+    public Customer() {
     }
 
-    //getters and setters
-    public int getCustomerID() { return customerID;}
-    public void setCustomerID(int customerID){this.customerID = customerID;}
+    public Customer(String fullName, String contactNumber, LocalDate dateOfBirth,
+                    String email, String passwordHash) {
+        this.fullName = fullName;
+        this.contactNumber = contactNumber;
+        this.dateOfBirth = dateOfBirth;
+        this.email = email;
+        this.passwordHash = passwordHash;
+    }
 
-    public String getName() {return name;}
-    public void setName(String name) {this.name = name;}
+    public int getCustomerId() { return customerId; }
+    public void setCustomerId(int customerId) { this.customerId = customerId; }
 
-    public String getContactNumber() { return contactNumber;}
-    public void setContactNumber(String contactNumber) {this.contactNumber = contactNumber;}
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
 
-    public LocalDate getDateOfBirth() { return dateOfBirth;}
-    public void setDateOfBirth(LocalDate dateOfBirth) {this.dateOfBirth = dateOfBirth;}
+    public String getContactNumber() { return contactNumber; }
+    public void setContactNumber(String contactNumber) { this.contactNumber = contactNumber; }
 
-    public LocalDate getJoinedDate(){ return joinedDate;}
-    public void setJoinedDate(LocalDate joinedDate) {this.joinedDate = joinedDate;}
+    public LocalDate getDateOfBirth() { return dateOfBirth; }
+    public void setDateOfBirth(LocalDate dateOfBirth) { this.dateOfBirth = dateOfBirth; }
 
-    public String getCustEmail() { return custEmail;}
-    public void setCustEmail(String custEmail) {this.custEmail = custEmail;}
+    public LocalDateTime getJoinedAt() { return joinedAt; }
+    public void setJoinedAt(LocalDateTime joinedAt) { this.joinedAt = joinedAt; }
 
-    public String getCustPassword() { return custPassword;}
-    public void setCustPassword() { this.custPassword = custPassword;}
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
+
+    public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+
+    public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
 }

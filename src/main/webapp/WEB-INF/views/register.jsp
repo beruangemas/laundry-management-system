@@ -36,14 +36,14 @@
                     <form action="register" method="POST">
                         <div class="mb-3">
                             <label for="name" class="form-label">Full Name</label>
-                            <input type="text" class="form-control" id="name" name="name" required>
+                            <input type="text" class="form-control" id="name" name="name" maxlength="120" required>
 
                         </div>
 
                         <div class="mb-3">
                             <label for="contactNumber" class="form-label">Contact Number</label>
                             <input type="tel" class="form-control" id="contactNumber" name="contactNumber"
-                                placeholder="e.g. 0123456789" required>
+                                maxlength="30" placeholder="e.g. 0123456789" required>
                         </div>
 
                         <div class="mb-3">
@@ -53,19 +53,19 @@
 
                         <div class="mb-3">
                             <label for="email" class="form-label">Email Address</label>
-                            <input type="email" class="form-control" id="email" name="email" required>
+                            <input type="email" class="form-control" id="email" name="email" maxlength="254" required>
                         </div>
 
                         <div class="mb-3">
                             <label for="password" class="form-label">Password</label>
-                            <input type="password" class="form-control" id="password" name="password" minlenght="6" required>
+                            <input type="password" class="form-control" id="password" name="password" minlength="8" maxlength="200" required>
                         </div>
 
                         <button type="submit" class="btn btn-primary w-100 py-2">Register</button>
                     </form>
 
                     <div class="text-center mt-3">
-                        <small class="text-muted">Already registered? <a href="login.jsp">Login here</a></small>
+                        <small class="text-muted">Already registered? <a href="<%= request.getContextPath() %>/">Login here</a></small>
                     </div>
                 </div>
             </div>
