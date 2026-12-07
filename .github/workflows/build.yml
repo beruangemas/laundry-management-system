@@ -32,7 +32,7 @@ jobs:
         run: npm ci && npm run build
 
       - name: Build Java WAR
-        run: ./mvnw --batch-mode verify
+        run: mvn --batch-mode verify
 
   publish-container:
     if: github.event_name == 'push' && github.ref == 'refs/heads/najmuddin'
