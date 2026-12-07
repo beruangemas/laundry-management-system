@@ -55,9 +55,13 @@ The WAR targets Java 17, which is required by Tomcat 11 and Jakarta Servlet 6.1.
 
 The JDBC connection defaults to `localhost:3307/laundry_db`. Set `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` environment variables to override the local development defaults.
 
+## Deployment
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the student Azure deployment steps. The complete MySQL 8 demo dump is `src/main/resources/db/migration/db_laundry.sql`; import it once into an empty hosted database and use synthetic records only.
+
 ### Database schema
 
-The initial schema migration is `src/main/resources/db/migration/V1__create_laundry_schema.sql`. It creates the `laundry_db` database and its customers, employees, services, orders, order details, payments, and order status history tables. `V2__seed_demo_data.sql` seeds the project demo accounts and service catalog. `V3__seed_dashboard_demo_data.sql` adds 12 demo orders. `V4__seed_extended_dashboard_data.sql` adds 48 more orders, giving 60 demo orders with matching detail/history rows and collected-order payments. `V5__fix_demo_customer_passwords.sql` corrects the two documented demo customer credentials. `V6__add_order_payment_methods.sql` stores a selected payment method on every order, separate from recorded payments. `V7__add_shop_locations.sql` adds shop locations and assigns existing orders to the `MAIN` branch. V3 and V4 are repeatable and intended for local/demo databases only; do not apply them in production. These migrations have been applied to the local MySQL 8 server on port 3307. To apply them to another fresh local server, run from the repository root in PowerShell:
+The initial schema migration is `src/main/resources/db/migration/V1__create_laundry_schema.sql`. It creates the `laundry_db` database and its customers, employees, services, orders, order details, payments, and order status history tables. `V2__seed_demo_data.sql` seeds the project demo accounts and service catalog. `V3__seed_dashboard_demo_data.sql` adds 12 demo orders. `V4__seed_extended_dashboard_data.sql` adds 48 more orders, giving 60 demo orders with matching detail/history rows and collected-order payments. `V5__fix_demo_customer_passwords.sql` corrects the two documented demo customer credentials. `V6__add_order_payment_methods.sql` stores a selected payment method on every order, separate from recorded payments. `V7__add_shop_locations.sql` adds shop locations and assigns existing orders to the `MAIN` branch. `V8__correct_student_email_domain.sql` updates already-seeded student addresses to `student.uitm.edu.my`. V3 and V4 are repeatable and intended for local/demo databases only; do not apply them in production. These migrations have been applied to the local MySQL 8 server on port 3307. To apply them to another fresh local server, run from the repository root in PowerShell:
 
 ```powershell
 Get-Content -Raw src/main/resources/db/migration/V1__create_laundry_schema.sql | mysql --protocol=TCP --host=127.0.0.1 --port=3307 --user=root
@@ -67,6 +71,7 @@ Get-Content -Raw src/main/resources/db/migration/V4__seed_extended_dashboard_dat
 Get-Content -Raw src/main/resources/db/migration/V5__fix_demo_customer_passwords.sql | mysql --protocol=TCP --host=127.0.0.1 --port=3307 --user=root
 Get-Content -Raw src/main/resources/db/migration/V6__add_order_payment_methods.sql | mysql --protocol=TCP --host=127.0.0.1 --port=3307 --user=root
 Get-Content -Raw src/main/resources/db/migration/V7__add_shop_locations.sql | mysql --protocol=TCP --host=127.0.0.1 --port=3307 --user=root
+Get-Content -Raw src/main/resources/db/migration/V8__correct_student_email_domain.sql | mysql --protocol=TCP --host=127.0.0.1 --port=3307 --user=root
 ```
 
 Apply V1 once to a fresh database, then apply later versioned migrations in order. V2 uses `INSERT IGNORE` so its seed rows can be safely reapplied. Keep applied migration files unchanged; add future data changes in a new migration using the next version number. Demo credentials are `aisyah.rahman@example.test` / `CustomerDemo!2026`, `daniel.lim@example.test` / `CustomerDemo!2026`, and `admin@example.test` / `EmployeeDemo!2026`; remove or change these sample accounts before deployment.

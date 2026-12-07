@@ -1,38 +1,50 @@
-# Free deployment setup
+# Student Azure deployment
 
-The main application is the root Angular 20 frontend plus the Java 17 Servlet WAR on Tomcat 11. `uiux/` is not part of this deployment. The included `Dockerfile` builds the Angular app into the WAR, and `render.yaml` defines one free Render web service.
+This project builds one container containing the Angular UI and Java 17/Tomcat API. The workflow publishes it to GitHub Container Registry (GHCR) when `najmuddin` is pushed. Azure Container Apps runs the container, and Azure Database for MySQL provides the database.
 
-## Before publishing
+## Cost and student offer
 
-Treat this application as public. The `/api/users` and `/api/orders` endpoints currently return data without checking a signed-in user's identity or role. The UI stores its role in browser storage, which is not server-side authorization. Do not put real customer or assignment data in the hosted database until server-side access control is added.
+The GitHub Student Developer Pack and Microsoft's Azure for Students offer are separate benefits. Check the [current GitHub Student Developer Pack](https://education.github.com/pack/) and activate [Azure for Students](https://azure.microsoft.com/en-us/free/students/) directly if eligible. Microsoft currently advertises $100 of Azure credit for 12 months without a credit card. Azure disables the subscription when credit expires or is exhausted unless it is upgraded; do not upgrade to pay-as-you-go for this project. See [Azure for Students offer terms](https://azure.microsoft.com/en-us/pricing/offers/ms-azr-0170p) and [what happens when credit runs out](https://learn.microsoft.com/azure/cost-management-billing/manage/azurestudents-subscription-disabled).
 
-The demo seed migrations V2–V5 include demo logins and student account records. Do not apply them to a hosted database. The existing GitHub repository is public, so review its already-published files and history for material you intended to keep private.
+Azure Container Apps Consumption has monthly free grants, while Azure Database for MySQL advertises a 12-month free allowance for eligible Azure free accounts. Student subscriptions can also consume the $100 credit. These limits and eligibility can change, so check the Azure portal estimate and subscription before creating resources. Do not create a resource if Azure shows a charge you do not accept. With the student subscription, usage beyond included quantities consumes credit; when it is exhausted, services stop until you explicitly upgrade. See [Container Apps billing](https://learn.microsoft.com/azure/container-apps/billing) and [MySQL Flexible Server offer](https://learn.microsoft.com/azure/mysql/flexible-server/overview).
 
-## 1. Create a MySQL-compatible free database
+## Data and access limits
 
-TiDB Cloud Starter offers a MySQL-protocol free quota. Create a MySQL-compatible Starter instance and keep its monthly spending limit at **$0**. With that setting, usage beyond the free quota is throttled instead of billed. The current published allowance is 5 GiB of row storage, 5 GiB of columnar storage, and 50 million request units per month for each eligible instance. No payment card is required for the free plan.
+The API currently exposes `/api/users` and `/api/orders` without server-side authentication or ownership checks. Use only the synthetic records in `src/main/resources/db/migration/db_laundry.sql` for this public demo. Do not import real customer, employee, or order data. The legacy `/register` route is disabled below for the hosted deployment; this does not add authentication to the other API routes.
 
-In TiDB's SQL editor or a MySQL client, apply only:
+## 1. Publish the container
 
-1. `src/main/resources/db/migration/V1__create_laundry_schema.sql`
-2. `src/main/resources/db/migration/V6__add_order_payment_methods.sql`
-3. `src/main/resources/db/migration/V7__add_shop_locations.sql`
+1. Review and commit the deployment changes, then push them to the `najmuddin` branch.
+2. In GitHub, open **Actions** and wait for **Build application** to finish. Its `publish-container` job pushes `ghcr.io/beruangemas/laundry-management-system:najmuddin`.
+3. Open the package under the repository's **Packages** tab and leave it private. Create a GitHub personal access token with only `read:packages` permission. Store it directly in Azure as the container registry password; never put the token in source, a command history, or chat. The workflow token only publishes the package and is not the Azure pull credential.
 
-V1 creates the database and base tables; V6 adds the order payment-method column; V7 creates the `MAIN` shop location and adds the required location reference to orders. Skip V2–V5 because they seed demo and student records. Update the `MAIN` row with the real shop address and contact details. Keep a local backup of any data you later add.
+If GitHub doesn't show the package under the repository, link the package to this repository in its package settings. Keep package visibility private.
 
-## 2. Deploy the free web service
+## 2. Create the MySQL database
 
-1. Push the deployment files and application code to the `najmuddin` branch. The workflow in `.github/workflows/build.yml` runs on pushes and pull requests to `main` and `najmuddin`.
-2. In Render, choose **New → Blueprint**, connect the GitHub repository, select the `najmuddin` branch, and review the single service. Confirm the instance plan says **Free** before creating it.
-3. Render will ask for `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD`. Set them from the TiDB connection panel; never commit the values. Use the JDBC URL form below with your actual TiDB hostname:
+1. In the Azure portal, confirm the active subscription is **Azure for Students** and that spending limits are still enabled. Create an Azure Database for MySQL Flexible Server using only a size and region covered by your displayed student/free allowance. Do not enable high availability or paid add-ons.
+2. Create the `laundry_db` database and a dedicated application database user. Save the server hostname, database username, and password in a password manager.
+3. Import `src/main/resources/db/migration/db_laundry.sql` once into the empty `laundry_db`. It is a complete MySQL 8 dump and includes synthetic seed records and the main branch. Do not also apply V1-V8: those are the separate development migrations and would duplicate the schema/data.
+4. Configure MySQL networking to allow the Container Apps environment's outbound IP addresses only. Do not allow all public IP addresses. Require TLS for database connections.
 
-   ```text
-   jdbc:mysql://<host>:4000/laundry_db?sslMode=VERIFY_IDENTITY&serverTimezone=UTC
-   ```
+## 3. Run it in Container Apps
 
-4. Start the deploy and wait for `/ui/` to pass its health check. The application URL serves the Angular UI and API from the same Tomcat context, so no cross-origin configuration is needed.
-5. Check `<app-url>/api/services`, `<app-url>/api/locations`, `<app-url>/api/users`, and `<app-url>/api/orders`. With only V1, V6, and V7 applied, the services, users, and orders tables are empty until you add data; the `MAIN` location is available for report selection.
+1. Create an Azure Container Apps environment and a Container App with external HTTPS ingress. Select the private GHCR image `ghcr.io/beruangemas/laundry-management-system:najmuddin`, target port `8080`, and minimum replica count `0` (maximum `1` for this demo).
+2. Add GHCR registry credentials in the Container App's protected **Secrets/Registry** settings, using your GitHub username and the `read:packages` token. Do not paste secrets into GitHub workflow files.
+3. Add these environment variables to the Container App. Mark the password values as secrets:
 
-## Free-tier limits
+   | Name | Value |
+   | --- | --- |
+   | `DB_URL` | `jdbc:mysql://<server-host>:3306/laundry_db?sslMode=REQUIRED&serverTimezone=UTC` |
+   | `DB_USERNAME` | The dedicated MySQL user |
+   | `DB_PASSWORD` | The MySQL password |
+   | `PUBLIC_REGISTRATION_ENABLED` | `false` |
 
-Render's free web service sleeps after 15 minutes without traffic, may restart, and has 750 instance hours per workspace per month. TiDB's free MySQL-compatible database throttles when its monthly free quota is reached. Both services can therefore be unavailable or slow at times; the app may need a minute to wake up after idle time.
+4. Set the startup/readiness probe to HTTP `GET /ui/` on port `8080`. Wait for the revision to become healthy, then open the Container App HTTPS URL.
+5. Check the UI and `/api/services`, `/api/locations`, `/api/users`, and `/api/orders`. Confirm records match the imported synthetic database.
+
+## Ongoing use
+
+Check Azure credit and usage regularly. Stop or delete the app and database when you no longer need the demo; deleting the database permanently removes its data. Keep the SQL dump as the local backup. When you push a change to `najmuddin`, the workflow publishes a new image; update the Container App to that image/revision after the workflow succeeds.
+
+This setup is for a public university demo with synthetic data, not production use. Add server-side authentication, authorization, and customer-scoped queries before using real records.

@@ -20,21 +20,32 @@ import java.util.Locale;
 public class RegisterServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
     private CustomerService customerService;
+    private boolean registrationEnabled;
 
     @Override
     public void init() {
         customerService = new CustomerService();
+        registrationEnabled = Boolean.parseBoolean(
+                System.getenv().getOrDefault("PUBLIC_REGISTRATION_ENABLED", "true"));
     }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        if (!registrationEnabled) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
         request.getRequestDispatcher("/WEB-INF/views/register.jsp").forward(request, response);
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        if (!registrationEnabled) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
         request.setCharacterEncoding("UTF-8");
 
         String fullName = trim(request.getParameter("name"));

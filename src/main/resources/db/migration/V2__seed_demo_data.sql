@@ -22,13 +22,13 @@ VALUES
 INSERT IGNORE INTO employees
     (full_name, contact_number, email, password_hash, role)
 VALUES
-    ('MUHAMMAD SAIFULLAH BIN ROSDI', '010-0000-0001', '2024458796@student.uim.edu.my',
+    ('MUHAMMAD SAIFULLAH BIN ROSDI', '010-0000-0001', '2024458796@student.uitm.edu.my',
      'pbkdf2-sha256$210000$rK0I6j2CRDX0YTfx74MykQ$mRDEvrUdUkeR8jhFEW/Uf6KR/bi3LhenSDLZtlp0xWk', 'ADMIN'),
-    ('NUR FATIHAH BINTI ABDULLAH', '010-0000-0002', '2024809834@student.uim.edu.my',
+    ('NUR FATIHAH BINTI ABDULLAH', '010-0000-0002', '2024809834@student.uitm.edu.my',
      'pbkdf2-sha256$210000$vNfZJNkDNz2SXsIZRbRqbQ$+szmNA/eB0BOGIg3WEHJIh/ll6Y2GM2zZWeBZzqn2CY', 'ADMIN'),
-    ('MUHAMMAD AZANI BIN ZAKARIA', '010-0000-0003', '2024874326@student.uim.edu.my',
+    ('MUHAMMAD AZANI BIN ZAKARIA', '010-0000-0003', '2024874326@student.uitm.edu.my',
      'pbkdf2-sha256$210000$EVm+0gsb1XeAZM4ZIOSJZA$KMnBSf8WfpjHJCHfOraoWV9tJQ9i+mqwEfuBb5hSoPA', 'ADMIN'),
-    ('MOHAMAD NAJMUDDIN BIN MUSTAFA', '010-0000-0004', '2024821904@student.uim.edu.my',
+    ('MOHAMAD NAJMUDDIN BIN MUSTAFA', '010-0000-0004', '2024821904@student.uitm.edu.my',
      'pbkdf2-sha256$210000$6muLJyK6P6SbgeJckLZx/g$5wVbSer37JpjK94AcyKxeIBL50unkeGmhKHW6ZP/uSk', 'ADMIN');
 
 INSERT IGNORE INTO services
