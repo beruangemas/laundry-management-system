@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, roleGuard } from './core/auth.guard';
+import { authGuard, guestGuard, roleGuard } from './core/auth.guard';
 import { LoginComponent } from './auth/login.component';
 import { RegisterComponent } from './auth/register.component';
 import { ShellComponent } from './layout/shell.component';
@@ -10,7 +10,8 @@ import { OrderDetailComponent } from './pages/order-detail.component';
 import { MyOrdersComponent } from './pages/my-orders.component';
 
 export const routes: Routes = [
-  { path: 'login', component: LoginComponent, title: 'Sign in' },
+  { path: '', pathMatch: 'full', component: LoginComponent, canActivate: [guestGuard], title: 'Sign in' },
+  { path: 'login', pathMatch: 'full', redirectTo: '' },
   { path: 'register', component: RegisterComponent, title: 'Create account' },
   {
     path: '',

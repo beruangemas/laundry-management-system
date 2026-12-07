@@ -16,7 +16,7 @@
               "base": "../src/main/webapp",
               "browser": ""
             },
-            "baseHref": "./",
+            "baseHref": "/",
             "index": "src/index.html",
             "browser": "src/main.ts",
             "polyfills": ["zone.js"],

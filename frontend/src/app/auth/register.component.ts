@@ -62,7 +62,7 @@ import { AuthArtComponent } from './auth-art.component';
             </button>
           </form>
 
-          <p class="muted center">Already have an account? <a class="link" routerLink="/login">Sign in</a></p>
+          <p class="muted center">Already have an account? <a class="link" routerLink="/">Sign in</a></p>
         </div>
       </section>
       </div>
