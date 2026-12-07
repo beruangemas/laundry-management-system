@@ -17,5 +17,13 @@ LABEL org.opencontainers.image.source="https://github.com/beruangemas/laundry-ma
 RUN rm -rf "$CATALINA_HOME/webapps/"* \
     && sed -i 's/port="8080"/port="__RENDER_PORT__"/' "$CATALINA_HOME/conf/server.xml"
 COPY --from=backend-build /workspace/target/laundry-management-system.war "$CATALINA_HOME/webapps/ROOT.war"
+COPY --from=frontend-build /workspace/src/main/webapp/ui/ /tmp/laundry-ui/
+RUN mkdir -p "$CATALINA_HOME/webapps/ROOT" \
+    && cd "$CATALINA_HOME/webapps/ROOT" \
+    && jar -xf "$CATALINA_HOME/webapps/ROOT.war" \
+    && mkdir -p "$CATALINA_HOME/webapps/ROOT/ui" \
+    && cp -a /tmp/laundry-ui/. "$CATALINA_HOME/webapps/ROOT/ui/" \
+    && rm -f "$CATALINA_HOME/webapps/ROOT.war" \
+    && rm -rf /tmp/laundry-ui
 EXPOSE 8080
 CMD ["sh", "-c", "sed -i \"s/__RENDER_PORT__/${PORT:-8080}/\" \"$CATALINA_HOME/conf/server.xml\" && catalina.sh run"]
