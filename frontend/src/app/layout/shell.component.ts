@@ -77,6 +77,6 @@ export class ShellComponent {
   initials() { return (this.auth.user()?.name ?? '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase(); }
   toggleMenu(e: Event) { e.stopPropagation(); this.menuOpen.update(v => !v); }
   search(q: string) { this.router.navigate(['/users'], { queryParams: { q } }); }
-  signOut() { this.auth.logout(); this.router.navigateByUrl('/login'); }
+  signOut() { this.auth.logout(); this.router.navigateByUrl('/'); }
   @HostListener('document:click') close() { this.menuOpen.set(false); }
 }

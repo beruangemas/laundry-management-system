@@ -4,7 +4,16 @@
          xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_1.xsd"
          version="6.1">
     <display-name>Laundry Management System</display-name>
+    <filter>
+        <filter-name>spaFallback</filter-name>
+        <filter-class>com.beruangemas.laundrymanagementsystem.filter.SpaFallbackFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>spaFallback</filter-name>
+        <url-pattern>/*</url-pattern>
+    </filter-mapping>
     <welcome-file-list>
+        <welcome-file>index.html</welcome-file>
         <welcome-file>index.jsp</welcome-file>
     </welcome-file-list>
 </web-app>

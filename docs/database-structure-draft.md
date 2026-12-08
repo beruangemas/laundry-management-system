@@ -4,7 +4,7 @@
 
 This draft expands the database ERD in the [CSC584 proposal](CSC584-Laundry-Management-System-Proposal.pdf) into a column-level data dictionary. It keeps the proposal's main entities and clarifies their names, data types, constraints, and relationships. It adds order status history and shop locations to preserve the progress audit trail and support location-based reporting.
 
-The initial schema has been applied to the local MySQL 8.0.30 server on port 3307 in the `laundry_db` database. Its versioned SQL source is `src/main/resources/db/migration/V1__create_laundry_schema.sql`; later schema changes are additive migrations in the same directory. Migrations are not run automatically when the Java application starts.
+The schema has been applied to the local MySQL 8.0.30 server on port 3307 in the `laundry_db` database. Its versioned SQL source is `src/main/resources/db/migration/V1__create_laundry_schema.sql`. The migration is not run automatically when the Java application starts.
 
 ## Relationship overview
 

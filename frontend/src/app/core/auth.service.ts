@@ -20,9 +20,14 @@ export class AuthService {
     );
   }
 
-  // Registration is still handled by the legacy registration form.
-  register(name: string, email: string) {
-    this.set({ name, email: email.trim().toLowerCase(), role: 'customer' });
+  register(name: string, contactNumber: string, dateOfBirth: string, email: string, password: string): Observable<SessionUser> {
+    return this.http.post<SessionUser>(apiUrl('/api/auth/register'), {
+      fullName: name.trim(),
+      contactNumber: contactNumber.trim(),
+      dateOfBirth,
+      email: email.trim().toLowerCase(),
+      password,
+    }).pipe(tap(user => this.set(user)));
   }
 
   logout() { this.set(null); }

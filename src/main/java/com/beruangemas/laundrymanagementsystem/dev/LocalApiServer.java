@@ -1,12 +1,15 @@
 package com.beruangemas.laundrymanagementsystem.dev;
 
 import com.beruangemas.laundrymanagementsystem.dto.LoginRequest;
+import com.beruangemas.laundrymanagementsystem.dto.CustomerRegistrationRequest;
 import com.beruangemas.laundrymanagementsystem.service.AuthenticationService;
+import com.beruangemas.laundrymanagementsystem.service.CustomerService;
 import com.beruangemas.laundrymanagementsystem.service.OrderService;
 import com.beruangemas.laundrymanagementsystem.service.ShopLocationService;
 import com.beruangemas.laundrymanagementsystem.service.ServiceCatalogService;
 import com.beruangemas.laundrymanagementsystem.service.UserDirectoryService;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -15,6 +18,9 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.security.GeneralSecurityException;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -27,6 +33,7 @@ public final class LocalApiServer {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final AuthenticationService authentication = new AuthenticationService();
+    private final CustomerService customers = new CustomerService();
     private final UserDirectoryService users = new UserDirectoryService();
     private final ServiceCatalogService services = new ServiceCatalogService();
     private final OrderService orders = new OrderService();
@@ -72,6 +79,7 @@ public final class LocalApiServer {
         try {
             switch (path) {
                 case "/api/auth/login" -> login(exchange);
+                case "/api/auth/register" -> register(exchange);
                 case "/api/users" -> get(exchange, users.findAll());
                 case "/api/services" -> get(exchange, services.findActive());
                 case "/api/locations" -> get(exchange, locations.findAll());
@@ -128,6 +136,94 @@ public final class LocalApiServer {
             return;
         }
         write(exchange, 200, user.get());
+    }
+
+    private void register(HttpExchange exchange) throws IOException {
+        if (!"POST".equals(exchange.getRequestMethod())) {
+            exchange.getResponseHeaders().set("Allow", "POST");
+            write(exchange, 405, Map.of("message", "Use POST to create an account."));
+            return;
+        }
+        byte[] body = exchange.getRequestBody().readNBytes(16_385);
+        if (body.length > 16_384) {
+            write(exchange, 413, Map.of("message", "Registration request is too large."));
+            return;
+        }
+
+        final JsonNode json;
+        try {
+            json = JSON.readTree(body);
+        } catch (JsonProcessingException exception) {
+            write(exchange, 400, Map.of("message", "Invalid registration request."));
+            return;
+        }
+        if (json == null || !json.isObject()) {
+            write(exchange, 400, Map.of("message", "Invalid registration request."));
+            return;
+        }
+
+        String fullName = text(json, "fullName").trim();
+        String contactNumber = text(json, "contactNumber").trim();
+        String dateOfBirthText = text(json, "dateOfBirth").trim();
+        String email = text(json, "email").trim().toLowerCase(Locale.ROOT);
+        String password = text(json, "password");
+        if (fullName.isEmpty() || contactNumber.isEmpty() || dateOfBirthText.isEmpty()
+                || email.isEmpty() || password.isBlank()) {
+            write(exchange, 400, Map.of("message", "Complete all fields to create your account."));
+            return;
+        }
+        if (fullName.length() > 120 || contactNumber.length() > 30 || email.length() > 254
+                || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            write(exchange, 400, Map.of("message", "Check the name, phone number, and email address."));
+            return;
+        }
+        if (password.length() < 8 || password.length() > 200) {
+            write(exchange, 400, Map.of("message", "Use a password between 8 and 200 characters."));
+            return;
+        }
+
+        final LocalDate dateOfBirth;
+        try {
+            dateOfBirth = LocalDate.parse(dateOfBirthText);
+            if (dateOfBirth.isAfter(LocalDate.now())) {
+                write(exchange, 400, Map.of("message", "Date of birth cannot be in the future."));
+                return;
+            }
+        } catch (DateTimeParseException exception) {
+            write(exchange, 400, Map.of("message", "Enter a valid date of birth."));
+            return;
+        }
+
+        try {
+            var result = customers.register(new CustomerRegistrationRequest(
+                    fullName, contactNumber, dateOfBirth, email, password));
+            switch (result) {
+                case CREATED -> write(exchange, 201,
+                        Map.of("name", fullName, "email", email, "role", "customer"));
+                case EMAIL_ALREADY_REGISTERED -> write(exchange, 409,
+                        Map.of("message", "This email is already registered. Sign in or use another email."));
+                case NOT_CREATED -> write(exchange, 500,
+                        Map.of("message", "Unable to create your account right now. Please try again."));
+            }
+        } catch (SQLException exception) {
+            if ("23000".equals(exception.getSQLState())) {
+                write(exchange, 409,
+                        Map.of("message", "This email is already registered. Sign in or use another email."));
+            } else {
+                LOGGER.log(Level.SEVERE, "Local API registration failed", exception);
+                write(exchange, 500,
+                        Map.of("message", "Unable to create your account right now. Please try again."));
+            }
+        } catch (GeneralSecurityException exception) {
+            LOGGER.log(Level.SEVERE, "Local API could not hash customer password", exception);
+            write(exchange, 500,
+                    Map.of("message", "Unable to create your account right now. Please try again."));
+        }
+    }
+
+    private static String text(JsonNode json, String field) {
+        JsonNode value = json.get(field);
+        return value != null && value.isTextual() ? value.asText() : "";
     }
 
     private static void get(HttpExchange exchange, Object body) throws IOException {
