@@ -95,7 +95,7 @@ import { Option, SelectComponent } from '../ui/select.component';
                     </div>
                     <div class="field">
                       <span class="label">Time slot</span>
-                      <ui-select name="slot" [options]="slotOpts" [(ngModel)]="slot" placeholder="Choose a time" [invalid]="tried() && !slot" />
+                      <ui-select class="time-slot-select" name="slot" [options]="slotOpts" [(ngModel)]="slot" placeholder="Choose a time" [invalid]="tried() && !slot" />
                       @if (tried() && !slot) { <p class="field-error">Choose a time slot.</p> }
                     </div>
                   </div>

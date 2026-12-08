@@ -16,6 +16,7 @@ const ICONS: Record<string, El[]> = {
   updown: [['p', 'm7 15 5 5 5-5'], ['p', 'm7 9 5-5 5 5']],
   'chevron-left': [['p', 'm15 18-6-6 6-6']],
   'chevron-right': [['p', 'm9 18 6-6-6-6']],
+  'chevron-down': [['p', 'm6 9 6 6 6-6']],
   plus: [['p', 'M5 12h14'], ['p', 'M12 5v14']],
   minus: [['p', 'M5 12h14']],
   search: [['c', 11, 11, 8], ['p', 'm21 21-4.3-4.3']],
