@@ -3,13 +3,14 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { ThemeService } from '../core/theme.service';
+import { DatePickerComponent } from '../ui/date-picker.component';
 import { IconComponent } from '../ui/icon.component';
 import { AuthArtComponent } from './auth-art.component';
 
 @Component({
   selector: 'app-register',
   standalone: true,
-  imports: [FormsModule, RouterLink, AuthArtComponent, IconComponent],
+  imports: [FormsModule, RouterLink, AuthArtComponent, DatePickerComponent, IconComponent],
   template: `
     <div class="auth">
       <div class="auth-card">
@@ -41,8 +42,8 @@ import { AuthArtComponent } from './auth-art.component';
             </div>
             <div class="field">
               <label class="label" for="dob">Date of birth</label>
-              <input id="dob" class="input" type="date" name="dob" [(ngModel)]="dateOfBirth"
-                [attr.aria-invalid]="tried() && !dateOfBirthOk()">
+              <app-date-picker id="dob" name="dob" [(ngModel)]="dateOfBirth" [max]="maxDateOfBirth"
+                [invalid]="tried() && !dateOfBirthOk()" placeholder="dd/mm/yyyy" ariaLabel="Choose your date of birth" />
               @if (tried() && !dateOfBirthOk()) { <p class="field-error">Enter a valid date of birth that is not in the future.</p> }
             </div>
             <div class="field">
@@ -84,11 +85,18 @@ import { AuthArtComponent } from './auth-art.component';
 })
 export class RegisterComponent {
   name = ''; contactNumber = ''; dateOfBirth = ''; email = ''; password = ''; confirm = '';
+  readonly maxDateOfBirth = this.toIsoDate(new Date());
   show = signal(false);
   tried = signal(false);
   loading = signal(false);
   registerError = signal('');
   constructor(private auth: AuthService, private router: Router, public theme: ThemeService) {}
+
+  private toIsoDate(date: Date): string {
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${date.getFullYear()}-${month}-${day}`;
+  }
 
   emailOk() { return /^\S+@\S+\.\S+$/.test(this.email); }
   dateOfBirthOk() {

@@ -1,18 +1,18 @@
-FROM node:22-alpine AS frontend-build
+FROM node:24-alpine3.23 AS frontend-build
 WORKDIR /workspace/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-FROM maven:3.9-eclipse-temurin-17 AS backend-build
+FROM maven:3.10.2-eclipse-temurin-17-noble AS backend-build
 WORKDIR /workspace
 COPY pom.xml ./
 COPY src/ ./src/
 COPY --from=frontend-build /workspace/src/main/webapp/ ./src/main/webapp/
 RUN mvn -B -DskipTests package
 
-FROM tomcat:11.0-jdk17-temurin
+FROM tomcat:11.0.29-jdk17-temurin-noble
 LABEL org.opencontainers.image.source="https://github.com/beruangemas/laundry-management-system"
 RUN rm -rf "$CATALINA_HOME/webapps/"* \
     && sed -i 's/port="8080"/port="__RENDER_PORT__"/' "$CATALINA_HOME/conf/server.xml"

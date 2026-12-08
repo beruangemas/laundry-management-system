@@ -17,6 +17,7 @@ import { IconComponent } from './icon.component';
         [class.invalid]="invalid"
         [disabled]="disabled"
         [attr.aria-label]="variant === 'icon' ? ariaLabel : null"
+        [attr.aria-invalid]="invalid ? 'true' : null"
         [attr.aria-haspopup]="'dialog'"
         [attr.aria-expanded]="open"
         (click)="toggle()">
@@ -33,7 +34,7 @@ import { IconComponent } from './icon.component';
           <div class="calendar-header">
             <button type="button" class="calendar-nav" aria-label="Previous month" [disabled]="monthBeforeMin" (click)="changeMonth(-1)"><app-icon name="chevron-left" [size]="16" /></button>
             <div class="calendar-caption" aria-live="polite">{{ monthTitle }}</div>
-            <button type="button" class="calendar-nav" aria-label="Next month" (click)="changeMonth(1)"><app-icon name="chevron-right" [size]="16" /></button>
+            <button type="button" class="calendar-nav" aria-label="Next month" [disabled]="monthAfterMax" (click)="changeMonth(1)"><app-icon name="chevron-right" [size]="16" /></button>
           </div>
           <div class="calendar-grid calendar-weekdays" aria-hidden="true">
             @for (day of weekDays; track day) { <span>{{ day }}</span> }
@@ -48,7 +49,7 @@ import { IconComponent } from './icon.component';
                   class="calendar-day"
                   [class.selected]="value === isoDate(day)"
                   [class.today]="today === isoDate(day)"
-                  [disabled]="isBeforeMin(day)"
+                  [disabled]="!isSelectable(day)"
                   [attr.aria-label]="accessibleDate(day)"
                   [attr.aria-pressed]="value === isoDate(day)"
                   (click)="select(day)">{{ day }}</button>
@@ -89,6 +90,7 @@ import { IconComponent } from './icon.component';
 export class DatePickerComponent implements ControlValueAccessor {
   @Input() variant: 'field' | 'icon' = 'field';
   @Input() min = '';
+  @Input() max = '';
   @Input() placeholder = 'dd/mm/yyyy';
   @Input() ariaLabel = 'Choose a date';
   @Input() id = '';
@@ -134,6 +136,12 @@ export class DatePickerComponent implements ControlValueAccessor {
       || (this.viewedYear === min.getFullYear() && this.viewedMonth <= min.getMonth()));
   }
 
+  get monthAfterMax(): boolean {
+    const max = this.fromIso(this.max);
+    return !!max && (this.viewedYear > max.getFullYear()
+      || (this.viewedYear === max.getFullYear() && this.viewedMonth >= max.getMonth()));
+  }
+
   toggle(): void {
     this.open = !this.open;
     if (this.open) {
@@ -151,6 +159,10 @@ export class DatePickerComponent implements ControlValueAccessor {
 
   isoDate(day: number): string { return this.toIso(new Date(this.viewedYear, this.viewedMonth, day)); }
   isBeforeMin(day: number): boolean { return !!this.min && this.isoDate(day) < this.min; }
+  isSelectable(day: number): boolean {
+    const date = this.isoDate(day);
+    return (!this.min || date >= this.min) && (!this.max || date <= this.max);
+  }
   accessibleDate(day: number): string {
     return new Date(this.viewedYear, this.viewedMonth, day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   }
