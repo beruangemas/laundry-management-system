@@ -34,6 +34,18 @@ import { AuthArtComponent } from './auth-art.component';
               @if (tried() && !name.trim()) { <p class="field-error">Enter your full name.</p> }
             </div>
             <div class="field">
+              <label class="label" for="contactNumber">Phone number</label>
+              <input id="contactNumber" class="input" type="tel" name="contactNumber" [(ngModel)]="contactNumber"
+                placeholder="e.g. 0123456789" autocomplete="tel" [attr.aria-invalid]="tried() && !contactNumber.trim()">
+              @if (tried() && !contactNumber.trim()) { <p class="field-error">Enter your phone number.</p> }
+            </div>
+            <div class="field">
+              <label class="label" for="dob">Date of birth</label>
+              <input id="dob" class="input" type="date" name="dob" [(ngModel)]="dateOfBirth"
+                [attr.aria-invalid]="tried() && !dateOfBirthOk()">
+              @if (tried() && !dateOfBirthOk()) { <p class="field-error">Enter a valid date of birth that is not in the future.</p> }
+            </div>
+            <div class="field">
               <label class="label" for="email">Email</label>
               <input id="email" class="input" type="email" name="email" [(ngModel)]="email" placeholder="you@example.com"
                 autocomplete="email" [attr.aria-invalid]="tried() && !emailOk()">
@@ -57,6 +69,7 @@ import { AuthArtComponent } from './auth-art.component';
                 autocomplete="new-password" [attr.aria-invalid]="tried() && confirm !== password">
               @if (tried() && confirm !== password) { <p class="field-error">Passwords do not match.</p> }
             </div>
+            @if (registerError()) { <p class="field-error" role="alert">{{ registerError() }}</p> }
             <button class="btn btn-lg" type="submit" [disabled]="loading()">
               @if (loading()) { <span class="spinner"></span> Creating account… } @else { Create account }
             </button>
@@ -70,24 +83,39 @@ import { AuthArtComponent } from './auth-art.component';
   `,
 })
 export class RegisterComponent {
-  name = ''; email = ''; password = ''; confirm = '';
+  name = ''; contactNumber = ''; dateOfBirth = ''; email = ''; password = ''; confirm = '';
   show = signal(false);
   tried = signal(false);
   loading = signal(false);
+  registerError = signal('');
   constructor(private auth: AuthService, private router: Router, public theme: ThemeService) {}
 
   emailOk() { return /^\S+@\S+\.\S+$/.test(this.email); }
+  dateOfBirthOk() {
+    if (!this.dateOfBirth) return false;
+    const date = new Date(`${this.dateOfBirth}T00:00:00`);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return !Number.isNaN(date.getTime()) && date <= today;
+  }
   strength() {
     const p = this.password;
     return [p.length >= 8, /[A-Z]/.test(p) && /[a-z]/.test(p), /\d/.test(p), /[^A-Za-z0-9]/.test(p)].filter(Boolean).length;
   }
   submit() {
     this.tried.set(true);
-    if (!this.name.trim() || !this.emailOk() || this.password.length < 8 || this.confirm !== this.password) return;
+    if (!this.name.trim() || !this.contactNumber.trim() || !this.dateOfBirthOk()
+        || !this.emailOk() || this.password.length < 8 || this.confirm !== this.password) return;
+    this.registerError.set('');
     this.loading.set(true);
-    setTimeout(() => {
-      this.auth.register(this.name.trim(), this.email);
-      this.router.navigateByUrl('/dashboard');
-    }, 800);
+    this.auth.register(this.name, this.contactNumber, this.dateOfBirth, this.email, this.password).subscribe({
+      next: () => this.router.navigateByUrl('/dashboard'),
+      error: error => {
+        this.loading.set(false);
+        this.registerError.set(error.status === 409
+          ? 'This email is already registered. Sign in or use another email.'
+          : error.error?.message ?? 'Could not create your account. Please try again.');
+      },
+    });
   }
 }
