@@ -2,6 +2,7 @@ package com.beruangemas.laundrymanagementsystem.dev;
 
 import com.beruangemas.laundrymanagementsystem.dto.LoginRequest;
 import com.beruangemas.laundrymanagementsystem.dto.CustomerRegistrationRequest;
+import com.beruangemas.laundrymanagementsystem.dto.CreateOrderRequest;
 import com.beruangemas.laundrymanagementsystem.service.AuthenticationService;
 import com.beruangemas.laundrymanagementsystem.service.CustomerService;
 import com.beruangemas.laundrymanagementsystem.service.OrderService;
@@ -83,7 +84,7 @@ public final class LocalApiServer {
                 case "/api/users" -> get(exchange, users.findAll());
                 case "/api/services" -> get(exchange, services.findActive());
                 case "/api/locations" -> get(exchange, locations.findAll());
-                case "/api/orders" -> get(exchange, orders.findAll());
+                case "/api/orders" -> orders(exchange);
                 default -> write(exchange, 404, Map.of("message", "API route not found."));
             }
         } catch (SQLException exception) {
@@ -92,7 +93,35 @@ public final class LocalApiServer {
         } catch (GeneralSecurityException exception) {
             LOGGER.log(Level.SEVERE, "Local API authentication failed", exception);
             write(exchange, 500, Map.of("message", "Sign-in is temporarily unavailable."));
+        } catch (IllegalArgumentException exception) {
+            write(exchange, 400, Map.of("message", exception.getMessage()));
         }
+    }
+
+    private void orders(HttpExchange exchange) throws IOException, SQLException {
+        if ("GET".equals(exchange.getRequestMethod())) {
+            get(exchange, orders.findAll());
+            return;
+        }
+        if (!"POST".equals(exchange.getRequestMethod())) {
+            exchange.getResponseHeaders().set("Allow", "GET, POST");
+            write(exchange, 405, Map.of("message", "Use GET or POST for orders."));
+            return;
+        }
+
+        byte[] body = exchange.getRequestBody().readNBytes(16_385);
+        if (body.length > 16_384) {
+            write(exchange, 413, Map.of("message", "Checkout request is too large."));
+            return;
+        }
+        final CreateOrderRequest request;
+        try {
+            request = JSON.readValue(body, CreateOrderRequest.class);
+        } catch (JsonProcessingException exception) {
+            write(exchange, 400, Map.of("message", "Invalid checkout request."));
+            return;
+        }
+        write(exchange, 201, orders.create(request));
     }
 
     private static boolean isLoopbackOrigin(String origin) {

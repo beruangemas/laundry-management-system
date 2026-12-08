@@ -27,7 +27,7 @@ import { OrderStage, OrderSummary, OrderSummaryComponent, PayMethod } from './or
           (payNow)="onPayNow($event)"
           (cancel)="onCancel($event)"
           (advance)="onAdvance($event)"
-          (markPaid)="onMarkPaid($event)" />
+          />
       } @else {
         <section class="card order-state">
           <h1>Order not found</h1>
@@ -137,8 +137,4 @@ export class OrderDetailComponent {
     console.info('Order stage updates are not available yet for order', orderId);
   }
 
-  onMarkPaid(orderId: string) {
-    // TODO: connect to a payment recording endpoint. The backend currently has no payment endpoint.
-    console.info('Payment recording is not available yet for order', orderId);
-  }
 }

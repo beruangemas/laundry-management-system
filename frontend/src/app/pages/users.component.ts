@@ -5,7 +5,7 @@ import { DataService, User } from '../core/data.service';
 import { IconComponent } from '../ui/icon.component';
 import { Option, SelectComponent } from '../ui/select.component';
 
-const PER_PAGE = 6;
+const PER_PAGE = 10;
 
 @Component({
   selector: 'app-users',

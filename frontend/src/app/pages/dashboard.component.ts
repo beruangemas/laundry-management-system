@@ -144,11 +144,11 @@ const CUSTOMER_ORDERS_PER_PAGE = 5;
             <div class="mgr-list">
               <b>Recent orders</b>
               @for (o of managed(); track o.id; let i = $index) {
-                <div class="li" [style.--i]="i">
+                <a class="li" [routerLink]="['/orders', o.id]" [style.--i]="i" [attr.aria-label]="'View order ' + o.id + ', ' + o.customer + ', ' + o.service">
                   <span class="li-ic" [class.ready]="o.stage === 'ready'"><app-icon name="shirt" [size]="14" /></span>
                   <span class="li-text">{{ o.id }} · {{ o.customer }} · {{ o.service }}</span>
                   <app-icon name="chevron-right" [size]="14" />
-                </div>
+                </a>
               } @empty { <p class="muted small">Nothing matches.</p> }
             </div>
             <div class="setup">

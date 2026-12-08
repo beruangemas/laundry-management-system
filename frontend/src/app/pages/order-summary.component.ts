@@ -35,8 +35,7 @@
  *        (back)="router.navigateByUrl('/dashboard')"
  *        (payNow)="onPayNow($event)"
  *        (cancel)="onCancel($event)"
- *        (advance)="onAdvance($event)"
- *        (markPaid)="onMarkPaid($event)" />
+ *        (advance)="onAdvance($event)" />
  *
  * 3. Map checkout state / API order to `OrderSummary`:
  *      service      <- selected service name        unit      <- 'kg' | 'pieces'
@@ -51,7 +50,7 @@
  *    NEVER pass a full card number / CVC here; at most `payment.cardLast4`.
  * 4. Events carry the order id. `payNow` = customer pressed a Pay button.
  *    `cancel` is shown only while stage === 'received' and unpaid.
- *    `advance` / `markPaid` are admin-only buttons.
+ *    `advance` is an admin-only button.
  * 5. Printing: Receipt calls window.print(). Add globally to print this page only:
  *      @media print { .topbar, .stage-head { display: none !important; } }
  * 6. Replace the WhatsApp number with the shop's real number.
@@ -315,12 +314,9 @@ export class OsIconComponent {
             @if (order.payment.status === 'paid') {
               <div class="info ok"><os-icon name="check" [size]="16" /><p>Payment received. Nothing more to pay.</p></div>
             } @else {
-              <div class="info"><os-icon [name]="method().icon" [size]="16" /><p>{{ method().hint }}</p></div>
+              <div class="info"><os-icon [name]="method().icon" [size]="16" /><p>{{ role === 'admin' ? 'No completed payment is recorded for this order yet.' : method().hint }}</p></div>
               @if (role === 'customer' && order.payment.method !== 'shop') {
                 <button type="button" class="b primary wide" (click)="payNow.emit(order.id)">{{ method().action }} · {{ rm(order.total) }}</button>
-              }
-              @if (role === 'admin') {
-                <button type="button" class="b primary wide" (click)="markPaid.emit(order.id)"><os-icon name="check" /> Mark as paid</button>
               }
             }
           </section>
@@ -513,7 +509,6 @@ export class OrderSummaryComponent implements OnChanges {
   @Output() payNow = new EventEmitter<string>();
   @Output() cancel = new EventEmitter<string>();
   @Output() advance = new EventEmitter<string>();
-  @Output() markPaid = new EventEmitter<string>();
 
   steps = STEPS;
   banner = signal(true);
