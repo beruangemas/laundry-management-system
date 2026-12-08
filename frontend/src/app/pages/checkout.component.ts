@@ -252,7 +252,11 @@ export class CheckoutComponent {
       this.placementMessage.set('There are no active services available. Your order was not placed.');
       return;
     }
+    // TODO: connect order creation to an API. The backend currently exposes only GET /api/orders.
     this.placementMessage.set('Order submission is not connected to the database yet. Your order was not placed.');
+  }
+  onOrderCreated(orderId: string) {
+    void this.router.navigateByUrl(`/orders/${encodeURIComponent(orderId)}`, { state: { justPlaced: true } });
   }
   reset() {
     this.placed.set(''); this.step.set(1); this.tried.set(false); this.qty = 5; this.express = false;

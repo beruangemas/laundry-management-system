@@ -93,6 +93,15 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `total_amount` decimal(12,2) NOT NULL DEFAULT '0.00',
   `status` enum('RECEIVED','WASHING','DRYING','IRONING','READY_FOR_PICKUP','COLLECTED','CANCELLED') NOT NULL DEFAULT 'RECEIVED',
   `payment_method` enum('CASH','CARD','BANK_TRANSFER','E_WALLET','OTHER') NOT NULL,
+  `handover_method` enum('SHOP','DELIVERY') NOT NULL DEFAULT 'SHOP',
+  `scheduled_at` datetime DEFAULT NULL,
+  `scheduled_slot` varchar(32) DEFAULT NULL,
+  `delivery_address` varchar(500) DEFAULT NULL,
+  `is_express` tinyint(1) NOT NULL DEFAULT '0',
+  `delivery_fee` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `promo_code` varchar(40) DEFAULT NULL,
+  `promo_discount` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `turnaround_hours` smallint unsigned NOT NULL DEFAULT '36',
   `notes` varchar(1000) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -105,7 +114,9 @@ CREATE TABLE IF NOT EXISTS `orders` (
   CONSTRAINT `fk_orders_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`customer_id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_orders_employee` FOREIGN KEY (`employee_id`) REFERENCES `employees` (`employee_id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT `fk_orders_location` FOREIGN KEY (`location_id`) REFERENCES `shop_locations` (`location_id`) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT `chk_orders_total` CHECK ((`total_amount` >= 0))
+  CONSTRAINT `chk_orders_total` CHECK ((`total_amount` >= 0)),
+  CONSTRAINT `chk_orders_delivery_fee` CHECK ((`delivery_fee` >= 0)),
+  CONSTRAINT `chk_orders_promo_discount` CHECK ((`promo_discount` >= 0))
 ) ENGINE=InnoDB AUTO_INCREMENT=79 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Dumping data for table laundry_db.orders: ~60 rows (approximately)
@@ -364,6 +375,72 @@ INSERT INTO `payments` (`payment_id`, `order_id`, `payment_date`, `payment_metho
 	(9, 56, '2026-10-21 17:39:03', 'CARD', 13.95, 'DEMO-PAY-2741', 1),
 	(10, 63, '2026-11-01 17:39:03', 'E_WALLET', 25.00, 'DEMO-PAY-2748', 1);
 
+-- Order-summary demo states. These updates only target sample references.
+UPDATE orders o
+JOIN customers c ON c.email = 'aisyah.rahman@example.test'
+SET o.customer_id = c.customer_id, o.order_date = '2026-12-08 01:15:00',
+    o.created_at = '2026-12-08 01:15:00', o.due_at = '2026-12-09 23:00:00',
+    o.total_amount = 45.00, o.status = 'RECEIVED', o.payment_method = 'BANK_TRANSFER',
+    o.handover_method = 'SHOP', o.scheduled_at = '2026-12-09 11:00:00',
+    o.scheduled_slot = '11:00 - 13:00', o.delivery_address = NULL, o.is_express = FALSE,
+    o.delivery_fee = 0.00, o.promo_code = NULL, o.promo_discount = 0.00, o.turnaround_hours = 36
+WHERE o.order_reference = 'DEMO-2602';
+
+UPDATE order_details d
+JOIN orders o ON o.order_id = d.order_id AND o.order_reference = 'DEMO-2602'
+JOIN services s ON s.service_name = 'Wash and Iron'
+SET d.service_id = s.service_id, d.service_name_at_order = s.service_name,
+    d.billing_unit_at_order = 'KG', d.weight_kg = 5.000, d.quantity_pcs = NULL,
+    d.unit_price_at_order = 9.00, d.total_price = 45.00;
+
+UPDATE orders o
+JOIN customers c ON c.email = 'aisyah.rahman@example.test'
+SET o.customer_id = c.customer_id, o.order_date = '2026-12-08 01:15:00',
+    o.created_at = '2026-12-08 01:15:00', o.due_at = '2026-12-10 09:00:00',
+    o.total_amount = 76.20, o.status = 'WASHING', o.payment_method = 'E_WALLET',
+    o.handover_method = 'DELIVERY', o.scheduled_at = '2026-12-09 09:00:00',
+    o.scheduled_slot = '09:00 - 11:00',
+    o.delivery_address = 'No. 12, Jalan Bangi 3/2, Bandar Baru Bangi, 43650 Selangor',
+    o.is_express = TRUE, o.delivery_fee = 6.00, o.promo_code = 'FRESH10',
+    o.promo_discount = 7.80, o.turnaround_hours = 24
+WHERE o.order_reference = 'DEMO-2603';
+
+UPDATE order_details d
+JOIN orders o ON o.order_id = d.order_id AND o.order_reference = 'DEMO-2603'
+JOIN services s ON s.service_name = 'Wash and Fold'
+SET d.service_id = s.service_id, d.service_name_at_order = s.service_name,
+    d.billing_unit_at_order = 'KG', d.weight_kg = 8.000, d.quantity_pcs = NULL,
+    d.unit_price_at_order = 6.50, d.total_price = 52.00;
+
+UPDATE order_status_history h
+JOIN orders o ON o.order_id = h.order_id
+SET h.previous_status = NULL, h.new_status = 'RECEIVED',
+    h.changed_at = o.order_date, h.change_note = 'Order placed.'
+WHERE o.order_reference IN ('DEMO-2602', 'DEMO-2603');
+
+INSERT INTO order_status_history
+    (order_id, previous_status, new_status, changed_at, changed_by_employee_id, change_note)
+SELECT o.order_id, 'RECEIVED', 'WASHING', '2026-12-08 01:40:00', o.employee_id,
+       'Laundry picked up and washing started.'
+FROM orders o
+WHERE o.order_reference = 'DEMO-2603'
+  AND NOT EXISTS (
+      SELECT 1 FROM order_status_history h
+      WHERE h.order_id = o.order_id AND h.new_status = 'WASHING'
+  );
+
+UPDATE payments p
+JOIN orders o ON o.order_id = p.order_id AND o.order_reference = 'DEMO-2603'
+SET p.payment_date = '2026-12-08 01:18:00', p.payment_method = 'E_WALLET',
+    p.amount_paid = 76.20, p.payment_reference = 'DEMO-PAY-2603';
+
+INSERT INTO payments
+    (order_id, payment_date, payment_method, amount_paid, payment_reference, recorded_by_employee_id)
+SELECT o.order_id, '2026-12-08 01:18:00', 'E_WALLET', 76.20, 'DEMO-PAY-2603', o.employee_id
+FROM orders o
+WHERE o.order_reference = 'DEMO-2603'
+  AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.order_id = o.order_id);
+
 -- Dumping structure for table laundry_db.services
 CREATE TABLE IF NOT EXISTS `services` (
   `service_id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -390,4 +467,50 @@ INSERT INTO `services` (`service_id`, `service_name`, `description`, `billing_un
 /*!40101 SET SQL_MODE=IFNULL(@OLD_SQL_MODE, '') */;
 /*!40014 SET FOREIGN_KEY_CHECKS=IFNULL(@OLD_FOREIGN_KEY_CHECKS, 1) */;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
+-- Complete demo order timelines so completed stages have recorded timestamps.
+-- Real orders require actual status events and are intentionally untouched.
+UPDATE order_status_history h
+JOIN orders o ON o.order_id = h.order_id
+SET h.changed_at = DATE_ADD(o.order_date, INTERVAL CASE o.status
+        WHEN 'WASHING' THEN 1 WHEN 'DRYING' THEN 4 WHEN 'IRONING' THEN 12
+        WHEN 'READY_FOR_PICKUP' THEN 36 WHEN 'COLLECTED' THEN 48 ELSE 0
+    END HOUR),
+    h.change_note = CASE o.status
+        WHEN 'WASHING' THEN 'Washing started.' WHEN 'DRYING' THEN 'Drying started.'
+        WHEN 'IRONING' THEN 'Ironing started.' WHEN 'READY_FOR_PICKUP' THEN 'Ready for pickup.'
+        WHEN 'COLLECTED' THEN 'Order collected.' ELSE h.change_note
+    END
+WHERE o.order_reference LIKE 'DEMO-%'
+  AND o.status IN ('WASHING', 'DRYING', 'IRONING', 'READY_FOR_PICKUP', 'COLLECTED')
+  AND h.new_status = o.status AND h.changed_at = o.order_date;
+
+INSERT INTO order_status_history
+    (order_id, previous_status, new_status, changed_at, changed_by_employee_id, change_note)
+SELECT o.order_id,
+       CASE stage.status_code WHEN 'RECEIVED' THEN NULL ELSE stage.previous_status END,
+       stage.status_code,
+       DATE_ADD(o.order_date, INTERVAL stage.hours_after_order HOUR),
+       o.employee_id,
+       stage.change_note
+FROM orders o
+JOIN (
+    SELECT 'RECEIVED' AS status_code, NULL AS previous_status, 0 AS stage_rank,
+           0 AS hours_after_order, 'Order received.' AS change_note
+    UNION ALL SELECT 'WASHING', 'RECEIVED', 1, 1, 'Washing started.'
+    UNION ALL SELECT 'DRYING', 'WASHING', 2, 4, 'Drying started.'
+    UNION ALL SELECT 'IRONING', 'DRYING', 3, 12, 'Ironing started.'
+    UNION ALL SELECT 'READY_FOR_PICKUP', 'IRONING', 4, 36, 'Ready for pickup.'
+    UNION ALL SELECT 'COLLECTED', 'READY_FOR_PICKUP', 5, 48, 'Order collected.'
+) AS stage
+    ON CASE o.status
+        WHEN 'RECEIVED' THEN 0 WHEN 'WASHING' THEN 1 WHEN 'DRYING' THEN 2
+        WHEN 'IRONING' THEN 3 WHEN 'READY_FOR_PICKUP' THEN 4 WHEN 'COLLECTED' THEN 5
+        ELSE -1
+    END >= stage.stage_rank
+WHERE o.order_reference LIKE 'DEMO-%'
+  AND NOT EXISTS (
+      SELECT 1 FROM order_status_history existing
+      WHERE existing.order_id = o.order_id AND existing.new_status = stage.status_code
+  );
+
 /*!40111 SET SQL_NOTES=IFNULL(@OLD_SQL_NOTES, 1) */;

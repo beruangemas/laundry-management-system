@@ -11,7 +11,8 @@ export const stageLabel = (k: Stage) => STAGES.find(s => s.key === k)?.label ?? 
 export const stageBadge = (k: Stage) =>
   ({ received: 'badge-secondary', washing: 'badge-info', drying: 'badge-info', ironing: 'badge-warning', ready: 'badge-success', collected: 'badge-success', cancelled: 'badge-secondary' })[k];
 
-export interface Order { id: string; locationId: number; location: string; customer: string; service: string; items: number; stage: Stage; due: string | null; total: number; paymentMethod: string | null; amountPaid: number | null; }
+export interface OrderHistory { key: string; label: string; at: string; note?: string | null; }
+export interface Order { id: string; locationId: number; location: string; customer: string; customerPhone?: string | null; service: string; items: number; stage: Stage; due: string | null; createdAt?: string | null; total: number; unitPrice?: number | null; paymentMethod: string | null; handoverMethod?: 'SHOP' | 'DELIVERY' | null; scheduledAt?: string | null; scheduledSlot?: string | null; deliveryAddress?: string | null; express?: boolean; deliveryFee?: number; promoCode?: string | null; promoDiscount?: number; turnaroundHours?: number; amountPaid: number | null; paidAt?: string | null; notes?: string | null; history?: OrderHistory[]; }
 export interface User { id: string; name: string; email: string; role: 'admin' | 'staff' | 'customer'; status: 'active' | 'inactive'; joined: string; orders: number; }
 export interface ServiceItem { id: string; name: string; desc: string | null; unit: string; unitLabel: string; price: number; turnaround: string; }
 export interface ShopLocation { id: number; code: string; name: string; addressLine: string | null; city: string | null; state: string | null; postcode: string | null; contactNumber: string | null; active: boolean; }
