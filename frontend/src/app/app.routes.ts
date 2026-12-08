@@ -21,6 +21,7 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', component: DashboardComponent, title: 'Dashboard' },
       { path: 'orders', component: MyOrdersComponent, canActivate: [roleGuard('customer')], title: 'My orders' },
+      { path: 'orders/history', component: MyOrdersComponent, canActivate: [roleGuard('customer')], data: { orderView: 'history' }, title: 'Order history' },
       { path: 'orders/:id', component: OrderDetailComponent, title: 'Order summary' },
       { path: 'users', component: UsersComponent, canActivate: [roleGuard('admin')], title: 'Users' },
       { path: 'checkout', component: CheckoutComponent, canActivate: [roleGuard('customer')], title: 'Checkout' },

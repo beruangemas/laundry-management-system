@@ -178,7 +178,7 @@ const CUSTOMER_ORDERS_PER_PAGE = 5;
           <p class="muted small">{{ auth.user()?.email }}</p>
           <div class="row-gap" style="margin:.9rem 0 .75rem">
             <a class="btn btn-dark btn-pill" routerLink="/checkout">New order</a>
-            <a class="btn btn-outline btn-pill" href="#history">History</a>
+            <a class="btn btn-outline btn-pill" routerLink="/orders/history">History</a>
           </div>
           <div class="row-between small"><span class="muted">Orders recorded <b class="fg">{{ mine().length }}</b></span><a class="link-orange" routerLink="/checkout">Book service</a></div>
         </div>
@@ -227,7 +227,7 @@ const CUSTOMER_ORDERS_PER_PAGE = 5;
           </div>
         </div>
 
-        <div class="tile c14" style="--i:1" id="history">
+        <div class="tile c14" style="--i:1">
           <div class="row-between"><b class="tile-title">Your orders</b><span class="muted small">{{ mine().length }} orders</span></div>
           @if (active(); as o) {
             <div class="active-order">

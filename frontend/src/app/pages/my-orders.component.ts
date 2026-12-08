@@ -1,6 +1,6 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { DataService, Order, stageLabel } from '../core/data.service';
 import { IconComponent } from '../ui/icon.component';
@@ -16,8 +16,8 @@ const ORDERS_PER_PAGE = 10;
     <div class="page my-orders-page">
       <header class="page-head">
         <div>
-          <h1>My orders</h1>
-          <p class="muted">{{ data.ordersLoading() ? 'Loading orders from the database…' : data.ordersError() ? 'Your orders are unavailable.' : filtered().length + ' ' + (filtered().length === 1 ? 'order' : 'orders') + ' match your filters.' }}</p>
+          <h1>{{ historyView ? 'Order history' : 'My orders' }}</h1>
+          <p class="muted">{{ data.ordersLoading() ? 'Loading orders from the database…' : data.ordersError() ? 'Your orders are unavailable.' : resultSummary() }}</p>
         </div>
         <a class="btn" routerLink="/checkout"><app-icon name="plus" /> New order</a>
       </header>
@@ -65,7 +65,7 @@ const ORDERS_PER_PAGE = 10;
                     </td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="7" class="empty-row">{{ query().trim() || status() !== 'all' ? 'No orders match. Try a different search or filter.' : 'You do not have any order records yet.' }}</td></tr>
+                  <tr><td colspan="7" class="empty-row">{{ emptyMessage() }}</td></tr>
                 }
               }
             </tbody>
@@ -106,30 +106,40 @@ const ORDERS_PER_PAGE = 10;
 export class MyOrdersComponent {
   data = inject(DataService);
   private auth = inject(AuthService);
+  private route = inject(ActivatedRoute);
+  historyView = this.route.snapshot.data['orderView'] === 'history';
   query = signal('');
   status = signal('all');
   page = signal(1);
   menu = signal<string | null>(null);
   label = stageLabel;
 
-  statusOpts: Option[] = [
-    { value: 'all', label: 'All statuses' },
-    { value: 'received', label: 'Received' },
-    { value: 'washing', label: 'Washing' },
-    { value: 'drying', label: 'Drying' },
-    { value: 'ironing', label: 'Ironing' },
-    { value: 'ready', label: 'Ready' },
-    { value: 'collected', label: 'Collected' },
-    { value: 'cancelled', label: 'Cancelled' },
-  ];
+  statusOpts: Option[] = this.historyView
+    ? [
+        { value: 'all', label: 'All history' },
+        { value: 'collected', label: 'Collected' },
+        { value: 'cancelled', label: 'Cancelled' },
+      ]
+    : [
+        { value: 'all', label: 'All active orders' },
+        { value: 'received', label: 'Received' },
+        { value: 'washing', label: 'Washing' },
+        { value: 'drying', label: 'Drying' },
+        { value: 'ironing', label: 'Ironing' },
+        { value: 'ready', label: 'Ready for pickup' },
+      ];
 
   myOrders = computed(() => this.data.myOrders(this.auth.user()?.email ?? ''));
+  viewOrders = computed(() => this.myOrders().filter(order =>
+    this.historyView
+      ? order.stage === 'collected' || order.stage === 'cancelled'
+      : order.stage !== 'collected' && order.stage !== 'cancelled'));
   loading = computed(() => this.data.ordersLoading() || this.data.usersLoading());
   failed = computed(() => this.data.ordersError() || this.data.usersError());
   filtered = computed(() => {
     const search = this.query().trim().toLowerCase();
     const status = this.status();
-    return this.myOrders().filter(order =>
+    return this.viewOrders().filter(order =>
       (status === 'all' || order.stage === status) &&
       (!search || `${order.id} ${order.service} ${order.stage} ${this.paymentLabel(order.paymentMethod)}`.toLowerCase().includes(search)));
   });
@@ -138,6 +148,17 @@ export class MyOrdersComponent {
   paged = computed(() => this.filtered().slice((this.currentPage() - 1) * ORDERS_PER_PAGE, this.currentPage() * ORDERS_PER_PAGE));
   from = computed(() => this.filtered().length ? (this.currentPage() - 1) * ORDERS_PER_PAGE + 1 : 0);
   to = computed(() => Math.min(this.filtered().length, this.currentPage() * ORDERS_PER_PAGE));
+
+  resultSummary(): string {
+    const total = this.filtered().length;
+    const noun = this.historyView ? 'historical order' : 'active order';
+    return `${total} ${noun}${total === 1 ? '' : 's'} match your filters.`;
+  }
+
+  emptyMessage(): string {
+    if (this.query().trim() || this.status() !== 'all') return 'No orders match. Try a different search or filter.';
+    return this.historyView ? 'Completed or cancelled orders will appear here.' : 'You have no active orders right now.';
+  }
 
   toggleMenu(id: string, e: Event) { e.stopPropagation(); this.menu.set(this.menu() === id ? null : id); }
 
