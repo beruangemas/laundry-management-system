@@ -1,10 +1,3 @@
-FROM node:24-alpine3.23 AS frontend-build
-WORKDIR /workspace/frontend
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
-COPY frontend/ ./
-RUN npm run build
-
 FROM maven:3.10.2-eclipse-temurin-17-noble AS backend-build
 WORKDIR /workspace
 COPY pom.xml ./
@@ -16,7 +9,7 @@ LABEL org.opencontainers.image.source="https://github.com/beruangemas/laundry-ma
 RUN rm -rf "$CATALINA_HOME/webapps/"* \
     && sed -i 's/port="8080"/port="__RENDER_PORT__"/' "$CATALINA_HOME/conf/server.xml"
 COPY --from=backend-build /workspace/target/laundry-management-system.war "$CATALINA_HOME/webapps/ROOT.war"
-COPY --from=frontend-build /workspace/src/main/webapp/ /tmp/laundry-ui/
+COPY frontend/dist/ /tmp/laundry-ui/
 RUN mkdir -p "$CATALINA_HOME/webapps/ROOT" \
     && cd "$CATALINA_HOME/webapps/ROOT" \
     && jar -xf "$CATALINA_HOME/webapps/ROOT.war" \

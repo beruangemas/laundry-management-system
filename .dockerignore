@@ -7,5 +7,4 @@ uiux/
 *.pdf
 frontend/node_modules/
 frontend/.angular/
-frontend/dist/
 src/main/webapp/ui/

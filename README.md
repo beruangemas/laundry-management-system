@@ -47,7 +47,7 @@ Then open `http://127.0.0.1:4200/#/login`. Login checks the account against MySQ
 
 For local development without Tomcat, start MySQL on port 3307, build the project with `mvn -DskipTests package`, and run `scripts/start-local-api.ps1` in one terminal. Start the Angular app with `npm start` in another. The local Java API binds only to `127.0.0.1:8080` and permits requests from loopback browser origins. The API endpoints are `POST /api/auth/login`, `GET /api/users`, `GET /api/services`, and `GET /api/orders`. For deployment, use Tomcat 11 and `target/laundry-management-system.war`; the Angular UI then calls the API on the same application context.
 
-To serve the built Angular UI from Tomcat, run `npm run build` in `frontend/` and deploy the WAR. The Angular build is written to `src/main/webapp/ui`, and the app root redirects to the sign-in screen.
+To serve the built Angular UI from Tomcat, run `npm run build` in `frontend/`. The Angular build is written to `frontend/dist`; the container build copies those static files into Tomcat's root web application.
 
 ## Java backend
 
