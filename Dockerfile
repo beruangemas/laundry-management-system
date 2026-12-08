@@ -9,7 +9,6 @@ FROM maven:3.10.2-eclipse-temurin-17-noble AS backend-build
 WORKDIR /workspace
 COPY pom.xml ./
 COPY src/ ./src/
-COPY --from=frontend-build /workspace/src/main/webapp/ ./src/main/webapp/
 RUN mvn -B -DskipTests package
 
 FROM tomcat:11.0.29-jdk17-temurin-noble
@@ -21,8 +20,7 @@ COPY --from=frontend-build /workspace/src/main/webapp/ /tmp/laundry-ui/
 RUN mkdir -p "$CATALINA_HOME/webapps/ROOT" \
     && cd "$CATALINA_HOME/webapps/ROOT" \
     && jar -xf "$CATALINA_HOME/webapps/ROOT.war" \
-    && mkdir -p "$CATALINA_HOME/webapps/ROOT/ui" \
-    && cp -a /tmp/laundry-ui/. "$CATALINA_HOME/webapps/ROOT/ui/" \
+    && cp -a /tmp/laundry-ui/. "$CATALINA_HOME/webapps/ROOT/" \
     && rm -f "$CATALINA_HOME/webapps/ROOT.war" \
     && rm -rf /tmp/laundry-ui
 EXPOSE 8080
