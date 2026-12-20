@@ -51,8 +51,7 @@
  * 4. Events carry the order id. `payNow` = customer pressed a Pay button.
  *    `cancel` is shown only while stage === 'received' and unpaid.
  *    `advance` is an admin-only button.
- * 5. Printing: Receipt calls window.print(). Add globally to print this page only:
- *      @media print { .topbar, .stage-head { display: none !important; } }
+ * 5. Receipt opens a self-contained, print-ready document with the order data.
  * 6. Replace the WhatsApp number with the shop's real number.
  *
  * Use it only inside the existing app shell (pill nav + rounded "stage").
@@ -170,7 +169,7 @@ export class OsIconComponent {
           <button type="button" class="b outline" (click)="share()">
             <os-icon [name]="copied() === 'link' ? 'check' : 'link'" /> {{ copied() === 'link' ? 'Link copied' : 'Copy link' }}
           </button>
-          <button type="button" class="b outline" (click)="print()"><os-icon name="printer" /> Receipt</button>
+          <button type="button" class="b outline" (click)="printReceipt()"><os-icon name="printer" /> Receipt</button>
           @if (role === 'customer' && canCancel()) {
             <button type="button" class="b danger" (click)="cancel.emit(order.id)"><os-icon name="x" /> Cancel order</button>
           }
@@ -204,7 +203,7 @@ export class OsIconComponent {
             </div>
           </div>
           <div class="hero-side">
-            <span class="status" [attr.data-s]="order.stage"><i></i>{{ stageLabel() }}</span>
+            <span class="status" [attr.data-s]="visibleStage()"><i></i>{{ stageLabel() }}</span>
             <span class="due"><os-icon name="clock" [size]="14" /> {{ readyText() }}</span>
           </div>
           <div class="facts">
@@ -510,11 +509,16 @@ export class OrderSummaryComponent implements OnChanges {
   @Output() cancel = new EventEmitter<string>();
   @Output() advance = new EventEmitter<string>();
 
-  steps = STEPS;
   banner = signal(true);
   copied = signal('');
   shownTotal = signal(0);
   private raf = 0;
+
+  get steps() {
+    return this.order.service.toLowerCase().includes('iron')
+      ? STEPS
+      : STEPS.filter(step => step.key !== 'ironing');
+  }
 
   ngOnChanges(c: SimpleChanges) {
     if (c['order']) this.countTo(this.order.total);
@@ -522,15 +526,26 @@ export class OrderSummaryComponent implements OnChanges {
   }
 
   method() { return METHODS[this.order.payment.method]; }
-  idx() { return STEPS.findIndex(s => s.key === this.order.stage); }
+  private visibleStage(): OrderStage {
+    return this.steps.some(step => step.key === this.order.stage)
+      ? this.order.stage
+      : 'drying';
+  }
+  idx() { return this.steps.findIndex(s => s.key === this.visibleStage()); }
   progressPercent() { return `${Math.max(0, this.idx()) / Math.max(1, this.steps.length - 1) * 100}%`; }
-  stageLabel() { return STEPS[this.idx()]?.label ?? this.order.stage; }
-  nextLabel() { return STEPS[this.idx() + 1]?.label ?? ''; }
-  canAdvance() { return this.idx() < STEPS.length - 1; }
+  stageLabel() { return this.steps[this.idx()]?.label ?? this.visibleStage(); }
+  nextLabel() { return this.steps[this.idx() + 1]?.label ?? ''; }
+  canAdvance() { return this.idx() < this.steps.length - 1; }
   canCancel() { return this.order.stage === 'received' && this.order.payment.status !== 'paid'; }
   stepTime(key: string) { return this.order.history.find(h => h.key === key)?.at; }
   base() { return this.order.unitPrice * this.order.quantity; }
-  timeline() { return [...this.order.history].sort((a, b) => +new Date(b.at) - +new Date(a.at)); }
+  timeline() {
+    const knownStages = new Set(STEPS.map(step => step.key));
+    const visibleStages = new Set(this.steps.map(step => step.key));
+    return [...this.order.history]
+      .filter(event => !knownStages.has(event.key as OrderStage) || visibleStages.has(event.key as OrderStage))
+      .sort((a, b) => +new Date(b.at) - +new Date(a.at));
+  }
   firstName() { return this.order.customer.name.split(' ')[0]; }
   initials() { return this.order.customer.name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase(); }
   payLabel() { return ({ unpaid: this.order.payment.method === 'shop' ? 'Pay at shop' : 'Awaiting payment', pending: 'Verifying payment', paid: 'Paid' })[this.order.payment.status]; }
@@ -553,7 +568,7 @@ export class OrderSummaryComponent implements OnChanges {
       ironing: 'Pressing and folding your clothes.',
       ready: d ? 'Packed and waiting for your delivery slot.' : 'Ready at the shop. Show this order number at the counter.',
       collected: 'All done. Thank you for choosing us.',
-    })[this.order.stage];
+    })[this.visibleStage()];
   }
 
   nextSteps(): string[] {
@@ -596,7 +611,77 @@ export class OrderSummaryComponent implements OnChanges {
     this.copied.set(key); setTimeout(() => this.copied() === key && this.copied.set(''), 1800);
   }
   share() { this.copy(location.href, 'link'); }
-  print() { window.print(); }
+  printReceipt() {
+    const receiptWindow = window.open('', '_blank', 'popup,width=900,height=1050');
+    if (!receiptWindow) {
+      window.alert('Allow pop-ups for this site to open the receipt for printing.');
+      return;
+    }
+
+    receiptWindow.opener = null;
+    let printed = false;
+    const printOnce = () => {
+      if (printed || receiptWindow.closed) return;
+      printed = true;
+      receiptWindow.focus();
+      receiptWindow.print();
+    };
+    receiptWindow.addEventListener('load', printOnce, { once: true });
+    receiptWindow.document.open();
+    receiptWindow.document.write(this.receiptDocument());
+    receiptWindow.document.close();
+    // about:blank can already be complete before its load event is registered.
+    setTimeout(printOnce, 300);
+  }
+
+  private receiptDocument(): string {
+    const order = this.order;
+    const safe = (value: unknown) => this.escapeReceiptText(value);
+    const row = (label: string, value: string, className = '') =>
+      `<div class="price-row ${className}"><span>${label}</span><strong>${value}</strong></div>`;
+    const pricingRows = [
+      `<div class="service-row"><div><strong>${safe(order.service)}</strong><small>${safe(order.quantity)} ${safe(order.unit)} × ${safe(this.rm(order.unitPrice))}</small></div><strong>${safe(this.rm(this.base()))}</strong></div>`,
+      ...(order.express ? [row('Express handling <small>(+50%)</small>', safe(this.rm(this.base() * 0.5)))] : []),
+      ...(order.deliveryFee > 0 ? [row('Pickup &amp; delivery', safe(this.rm(order.deliveryFee)))] : [row('Drop-off at the shop', 'Free')]),
+      ...(order.promo ? [row(`Promo <small>${safe(order.promo.code)}</small>`, `− ${safe(this.rm(order.promo.amount))}`, 'discount')] : []),
+    ].join('');
+    const contact = [order.customer.phone, order.customer.email]
+      .filter(Boolean).map(value => `<span>${safe(value)}</span>`).join('');
+    const paid = order.payment.status === 'paid';
+    const deliveryLabel = order.handover === 'delivery' ? 'Pickup &amp; delivery' : 'Drop-off at the shop';
+    const cardSuffix = order.payment.cardLast4 ? ` · card ending ${safe(order.payment.cardLast4)}` : '';
+    const address = order.handover === 'delivery' && order.address
+      ? `<div class="detail full"><span>Address</span><strong>${safe(order.address)}</strong></div>` : '';
+    const instructions = order.notes?.trim()
+      ? `<p class="note">${safe(order.notes)}</p>` : '';
+
+    return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt ${safe(order.id)}</title>
+<style>
+  :root{color-scheme:light;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#171717;background:#f1f2f4;font-synthesis:none;text-rendering:optimizeLegibility}
+  *{box-sizing:border-box}body{margin:0;padding:28px 16px}.sheet{width:min(100%,760px);margin:0 auto;padding:38px 42px;background:#fff;border:1px solid #e4e4e7;border-radius:20px;box-shadow:0 12px 36px #11182712}
+  .brandline,.hero,.section-head,.service-row,.price-row,.total,.footerline{display:flex;align-items:center;justify-content:space-between;gap:16px}.brand{display:flex;align-items:center;gap:11px}.mark{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#fff0eb;color:#ee4f2a}.brand-name{font-size:15px;font-weight:750;letter-spacing:-.02em}.brand-sub,.eyebrow,.label,small,.muted,.footer{color:#71717a}.brand-sub{font-size:12px;margin-top:2px}.receipt-tag{font-size:10px;font-weight:800;letter-spacing:.15em;color:#ee4f2a;text-align:right}.receipt-date{font-size:12px;color:#71717a;text-align:right;margin-top:5px}
+  .hero{align-items:flex-start;margin-top:30px;padding:22px 0;border-top:1px solid #e4e4e7;border-bottom:1px solid #e4e4e7}.hero h1{font-size:30px;letter-spacing:-.045em;margin:4px 0 3px}.eyebrow{font-size:10px;letter-spacing:.14em;font-weight:800;color:#ee4f2a}.subtitle{font-size:13px;color:#71717a}.status{white-space:nowrap;border-radius:99px;padding:7px 12px;font-weight:700;font-size:12px;color:${paid ? '#15803d' : '#b45309'};background:${paid ? '#dcfce7' : '#fff1db'}}
+  .meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0 28px}.detail{display:grid;gap:5px;padding:14px 16px;border:1px solid #e4e4e7;border-radius:12px;min-width:0}.detail.full{grid-column:1/-1}.detail span,.label{font-size:11px;color:#71717a}.detail strong{font-size:13px;line-height:1.45;overflow-wrap:anywhere}.section-head{margin-bottom:12px}.section-head h2{font-size:14px;margin:0}.section-head span{font-size:12px;color:#71717a}
+  .items{border-top:1px solid #e4e4e7}.service-row{padding:15px 0;border-bottom:1px solid #e4e4e7}.service-row>div{display:grid;gap:4px}.service-row strong,.price-row strong{font-size:13px}.service-row small{font-size:11px}.price-row{padding:11px 0;border-bottom:1px solid #f0f0f2;font-size:12px;color:#52525b}.price-row small{font-size:11px}.price-row.discount strong{color:#15803d}.total{padding:17px 0 7px;font-weight:750}.total span{font-size:14px}.total strong{font-size:22px;color:#ee4f2a;letter-spacing:-.03em}
+  .lower{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:26px}.panel{border:1px solid #e4e4e7;border-radius:12px;padding:16px}.panel h2{font-size:13px;margin:0 0 14px}.panel .detail{border:0;padding:0;margin-top:12px}.note{padding:12px 14px;border-radius:10px;background:#f4f4f5;color:#52525b;font-size:12px;line-height:1.55;white-space:pre-wrap;margin:18px 0 0}.footerline{border-top:1px dashed #d4d4d8;margin-top:26px;padding-top:16px;font-size:11px;color:#71717a}.footerline strong{color:#52525b}.print-button{position:fixed;right:22px;bottom:22px;border:0;border-radius:10px;background:#ee4f2a;color:#fff;font-weight:700;padding:12px 18px;box-shadow:0 8px 24px #ee4f2a44;cursor:pointer}
+  @media(max-width:600px){body{padding:12px}.sheet{padding:24px 20px;border-radius:16px}.hero h1{font-size:25px}.lower{grid-template-columns:1fr}}
+  @page{size:A4;margin:14mm}@media print{ :root{background:#fff}.no-print{display:none!important}body{padding:0;background:#fff}.sheet{width:100%;max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none}.hero,.panel,.detail,.service-row,.price-row,.total{break-inside:avoid}.footerline{margin-top:20px} }
+</style></head><body><main class="sheet">
+  <div class="brandline"><div class="brand"><span class="mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5s-7 7.2-7 12a7 7 0 0 0 14 0c0-4.8-7-12-7-12Z"/><path d="M9 16a3 3 0 0 0 3 3"/></svg></span><div><div class="brand-name">Laundry Management</div><div class="brand-sub">Order receipt</div></div></div><div><div class="receipt-tag">PAYMENT RECEIPT</div><div class="receipt-date">Created ${safe(this.fmt(order.createdAt))}</div></div></div>
+  <section class="hero"><div><div class="eyebrow">ORDER NUMBER</div><h1>${safe(order.id)}</h1><div class="subtitle">${safe(order.service)} · ${safe(this.stageLabel())}</div></div><span class="status">${paid ? 'Paid' : safe(this.payLabel())}</span></section>
+  <section class="meta"><div class="detail"><span>Customer</span><strong>${safe(order.customer.name)}</strong>${contact}</div><div class="detail"><span>Service date</span><strong>${safe(this.fmtDate(order.date))}</strong><span>Time slot · ${safe(order.slot)}</span></div>${address}</section>
+  <section><div class="section-head"><h2>Order details</h2><span>${safe(order.quantity)} ${safe(order.unit)}</span></div><div class="items">${pricingRows}</div><div class="total"><span>Total</span><strong>${safe(this.rm(order.total))}</strong></div></section>
+  <section class="lower"><div class="panel"><h2>Payment</h2><div class="detail"><span>Method</span><strong>${safe(this.method().label + cardSuffix)}</strong></div><div class="detail"><span>Amount ${paid ? 'paid' : 'due'}</span><strong>${safe(this.rm(order.total))}</strong></div><div class="detail"><span>Status</span><strong>${paid ? 'Paid' : safe(this.payLabel())}</strong></div>${paid && order.payment.paidAt ? `<div class="detail"><span>Paid on</span><strong>${safe(this.fmt(order.payment.paidAt))}</strong></div>` : ''}</div><div class="panel"><h2>${order.handover === 'delivery' ? 'Pickup &amp; delivery' : 'Drop-off'}</h2><div class="detail"><span>Handover</span><strong>${deliveryLabel}</strong></div><div class="detail"><span>Expected completion</span><strong>${safe(this.readyText())}</strong></div></div></section>
+  ${instructions}<div class="footerline"><strong>Thank you for choosing Laundry Management.</strong><span>Keep this receipt for your records.</span></div>
+</main><button class="print-button no-print" onclick="window.print()">Print receipt</button></body></html>`;
+  }
+
+  private escapeReceiptText(value: unknown): string {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character]!);
+  }
 
   private countTo(to: number) {
     cancelAnimationFrame(this.raf);
