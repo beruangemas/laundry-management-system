@@ -526,7 +526,7 @@ export class OrderSummaryComponent implements OnChanges {
   }
 
   method() { return METHODS[this.order.payment.method]; }
-  private visibleStage(): OrderStage {
+  visibleStage(): OrderStage {
     return this.steps.some(step => step.key === this.order.stage)
       ? this.order.stage
       : 'drying';
